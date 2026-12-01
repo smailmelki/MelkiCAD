@@ -1234,6 +1234,18 @@ t('التحريك والتدوير والتحجيم يحافظ على هندسة
   ok(R(`shapes[0].p.length>4&&shapes.length===1`),'التدوير لا يفكك الشكل');
 });
 
+t('معلومات التطبيق والتحديث: فتح اللوحة، تمييز التحديث الجاهز، والتحقق في الوضع المحلي', async () => {
+  resetB2();
+  R(`infoSheet()`);
+  ok(R(`$('#sheet').classList.contains('on')`),'لوحة المعلومات تفتح');
+  ok(R(`$('#sheet').innerHTML.includes('مخطط الغرف')`),'تعرض اسم التطبيق');
+  R(`markAppUpdateReady()`);
+  ok(R(`appState.updateReady===true`),'حالة التحديث الجاهز تتفعل');
+  ok(R(`$('#infoBtn').classList.contains('has-update')`),'أيقونة المعلومات تظهر شارة التحديث');
+  const res = await R(`checkAppUpdate()`);
+  eq(res.status, 'local', 'في بيئة file:// يرجع حالة الوضع المحلي بأمان');
+});
+
 t('محاذاة العناصر المحددة: للأعلى وللأسفل وللمركز ولليمين ولليسار', () => {
   resetB2();
   R(`shapes=[{t:'rect',x:0,y:0,w:2,h:2,ly:cl},{t:'rect',x:10,y:4,w:4,h:6,ly:cl}];sel=[0,1]`);

@@ -58,6 +58,13 @@ self.addEventListener('activate',event=>{
   );
 });
 
+self.addEventListener('message',event=>{
+  const d=event.data;
+  if(!d||typeof d!=='object')return;
+  if(d.type==='GET_VERSION'&&event.ports&&event.ports[0])event.ports[0].postMessage({version:VER});
+  else if(d.type==='SKIP_WAITING')self.skipWaiting();
+});
+
 self.addEventListener('fetch',event=>{
   const request=event.request;
   if(request.method!=='GET')return;

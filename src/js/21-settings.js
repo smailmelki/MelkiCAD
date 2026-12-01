@@ -2,7 +2,8 @@
  * 21-settings.js
  * الإعدادات: الوحدات، حجم الشبكة، خيارات الإظهار، والاستيراد والتصدير، وبيانات المكتب (تظهر في جدول عنوان الطباعة).
  *
- * يعرّف: CO_KEYS، CO_KIND، coGet، coSet، officeSheet، settingsSheet
+ * يعرّف: CO_KEYS، CO_KIND، coGet، coSet، officeSheet، settingsSheet، appState،
+ *        markAppUpdateReady، fetchSwVersion، checkAppUpdate، applyAppUpdate، infoSheet
  * يعتمد على: 01-core.js، 05-persistence.js، 08-project-io.js، 09-render.js،
  *            20-keyboard.js، 22-toolbar.js
  * ================================================================== */
@@ -89,3 +90,145 @@ function settingsSheet(){
 }
 
 $('#stg').onclick=()=>{$$('.gm').forEach(x=>x.classList.remove('on'));$('#smenu').classList.remove('on');settingsSheet()};
+
+// ---- معلومات التطبيق والتحديث الاحترافي ----
+const appState={reg:null,updateReady:false,version:'',reloading:false};
+
+function markAppUpdateReady(){
+  appState.updateReady=true;
+  const b=$('#infoBtn');
+  if(b)b.classList.add('has-update');
+}
+
+function fetchSwVersion(reg){
+  const sw=typeof navigator!=='undefined'?navigator.serviceWorker:null;
+  const w=(reg&&reg.active)||(sw&&sw.controller);
+  if(!w||typeof MessageChannel==='undefined')return Promise.resolve('');
+  return new Promise(resolve=>{
+    let done=false;
+    const ch=new MessageChannel();
+    const tm=setTimeout(()=>{if(!done){done=true;resolve('')}},800);
+    ch.port1.onmessage=e=>{if(!done){done=true;clearTimeout(tm);resolve((e.data&&e.data.version)||'')}};
+    try{w.postMessage({type:'GET_VERSION'},[ch.port2])}catch(_){clearTimeout(tm);resolve('')}
+  });
+}
+
+async function checkAppUpdate(){
+  const online=typeof navigator==='undefined'||navigator.onLine!==false;
+  if(!online)return{status:'offline',message:'أنت غير متصل بالإنترنت حاليًا. اتصل بالشبكة للتحقق من التحديثات.'};
+  const sw=typeof navigator!=='undefined'?navigator.serviceWorker:null;
+  if(!sw||!/^https?:$/.test(location.protocol))return{status:'local',message:'التحديث التلقائي متاح عند تشغيل التطبيق عبر الويب (HTTPS). يمكنك إعادة التحميل يدويًا.'};
+  let reg=appState.reg;
+  if(!reg){
+    try{reg=await sw.getRegistration();appState.reg=reg||null}catch(_){reg=null}
+  }
+  if(!reg)return{status:'nosw',message:'عامل الخدمة غير مسجّل بعد. أعد تحميل الصفحة لتفعيل التحديثات.'};
+  try{
+    await reg.update();
+    if(reg.waiting){markAppUpdateReady();return{status:'ready',message:'يتوفر تحديث جديد جاهز للتثبيت الآن!'}}
+    if(reg.installing){
+      await new Promise(resolve=>{
+        const nw=reg.installing;
+        const tm=setTimeout(resolve,4000);
+        nw.addEventListener('statechange',()=>{if(nw.state==='installed'||nw.state==='redundant'){clearTimeout(tm);resolve()}});
+      });
+      if(reg.waiting||appState.updateReady){markAppUpdateReady();return{status:'ready',message:'يتوفر تحديث جديد جاهز للتثبيت الآن!'}}
+    }
+    if(appState.updateReady)return{status:'ready',message:'تم تنزيل تحديث جديد — اضغط «تحديث وتثبيت الآن» لتفعيله.'};
+    const v=await fetchSwVersion(reg);
+    if(v)appState.version=v;
+    return{status:'latest',message:'أنت تستخدم أحدث إصدار متاح من التطبيق.'};
+  }catch(_){
+    return{status:'error',message:'تعذّر التحقق من وجود تحديثات. تحقق من اتصالك بالإنترنت.'};
+  }
+}
+
+async function applyAppUpdate(force){
+  if(!force&&appState.reg&&appState.reg.waiting){
+    appState.reloading=true;
+    try{appState.reg.waiting.postMessage({type:'SKIP_WAITING'})}catch(_){}
+    setTimeout(()=>{if(typeof location!=='undefined'&&location.reload)location.reload()},1200);
+    return;
+  }
+  if(force&&typeof caches!=='undefined'){
+    try{const keys=await caches.keys();await Promise.all(keys.map(k=>caches.delete(k)))}catch(_){}
+    if(appState.reg)try{await appState.reg.update()}catch(_){}
+  }
+  if(typeof location!=='undefined'&&location.reload)location.reload();
+}
+
+function infoSheet(){
+  const sh=$('#sheet');
+  sh.classList.remove('is-file-menu');
+  const online=typeof navigator==='undefined'||navigator.onLine!==false;
+  const swActive=!!(appState.reg||(typeof navigator!=='undefined'&&navigator.serviceWorker&&navigator.serviceWorker.controller));
+  const verText=appState.version||(swActive?'مفعّل (جارٍ القراءة…)':'وضع محلي');
+  const updText=appState.updateReady?'يتوفر تحديث جديد':'محدَّث';
+  const updCls=appState.updateReady?'warn':'ok';
+  sh.innerHTML=`<div class="info-card">
+    <div class="info-head">
+      <img class="info-logo" src="icon-192.png" alt="شعار مخطط الغرف">
+      <div class="info-title">
+        <b>مخطط الغرف — MelkiCAD</b>
+        <span>تطبيق رسم هندسي ومعماري عربي (DXF / PDF)</span>
+      </div>
+    </div>
+    <div class="info-grid">
+      <div class="info-row"><span>رقم الإصدار</span><span class="info-badge" id="infoVer" dir="ltr">${esc(verText)}</span></div>
+      <div class="info-row"><span>حالة التحديث</span><span class="info-badge ${updCls}" id="infoUpdBadge">${updText}</span></div>
+      <div class="info-row"><span>العمل دون اتصال</span><span class="info-badge ${swActive?'ok':''}">${swActive?'جاهز ومفعّل':'غير مفعّل'}</span></div>
+      <div class="info-row"><span>حالة الشبكة</span><span class="info-badge ${online?'ok':'warn'}">${online?'متصل بالإنترنت':'غير متصل'}</span></div>
+    </div>
+    <div class="info-status ${appState.updateReady?'warn':''}" id="infoStatus">${appState.updateReady?'يتوفر تحديث جديد للتطبيق. اضغط «تحديث وتثبيت الآن» لتطبيق التعديلات.':'يمكنك التحقق من توفر إصدار جديد في أي وقت.'}</div>
+    <div class="row">
+      <button class="fl" id="checkUpdateBtn">التحقق من التحديثات</button>
+      <button class="fl" id="applyUpdateBtn" ${appState.updateReady?'':'hidden'}>تحديث وتثبيت الآن</button>
+    </div>
+    <div class="row">
+      <button class="fl" id="forceUpdateBtn">إعادة تحميل وتحديث الملفات</button>
+      <button class="fl" id="infoKeysBtn">اختصارات لوحة المفاتيح</button>
+    </div>
+    <div class="hint">جميع مشاريعك وإعداداتك محفوظة محليًا ولن تتأثر بعملية التحديث.</div>
+    <button id="ok">إغلاق</button>
+  </div>`;
+  const stEl=$('#infoStatus'),badgeEl=$('#infoUpdBadge'),applyBtn=$('#applyUpdateBtn'),chkBtn=$('#checkUpdateBtn'),verEl=$('#infoVer');
+  if(!appState.version&&appState.reg){
+    fetchSwVersion(appState.reg).then(v=>{if(v){appState.version=v;if(verEl)verEl.textContent=v}});
+  }
+  chkBtn.onclick=async()=>{
+    chkBtn.disabled=true;
+    chkBtn.textContent='جارٍ التحقق…';
+    stEl.className='info-status';
+    stEl.textContent='جارٍ الاتصال للتحقق من وجود تحديثات…';
+    const res=await checkAppUpdate();
+    chkBtn.disabled=false;
+    chkBtn.textContent='التحقق من التحديثات';
+    stEl.textContent=res.message;
+    if(res.status==='ready'){
+      stEl.className='info-status warn';
+      badgeEl.className='info-badge warn';
+      badgeEl.textContent='يتوفر تحديث جديد';
+      applyBtn.hidden=false;
+    }else if(res.status==='latest'){
+      stEl.className='info-status ok';
+      badgeEl.className='info-badge ok';
+      badgeEl.textContent='محدَّث';
+      if(appState.version&&verEl)verEl.textContent=appState.version;
+    }else if(res.status==='offline'||res.status==='error'){
+      stEl.className='info-status warn';
+    }
+  };
+  applyBtn.onclick=()=>applyAppUpdate(false);
+  $('#forceUpdateBtn').onclick=async()=>{
+    $('#forceUpdateBtn').disabled=true;
+    stEl.className='info-status';
+    stEl.textContent='جارٍ تحديث الملفات وإعادة تشغيل التطبيق…';
+    await applyAppUpdate(true);
+  };
+  $('#infoKeysBtn').onclick=keysSheet;
+  $('#ok').onclick=()=>{sh.classList.remove('on');upd()};
+  sh.classList.add('on');$('#ctx').style.display='none';
+}
+
+const infoBtnEl=$('#infoBtn');
+if(infoBtnEl)infoBtnEl.onclick=()=>{$$('.gm').forEach(x=>x.classList.remove('on'));$('#smenu').classList.remove('on');infoSheet()};
