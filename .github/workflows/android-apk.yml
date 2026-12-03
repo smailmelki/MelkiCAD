@@ -58,7 +58,7 @@ jobs:
           mkdir -p www
           cp -a ../src/. www/
           if [ "$GITHUB_REF_TYPE" = "tag" ]; then APP_VERSION="${GITHUB_REF_NAME#v}"; else APP_VERSION="$(node -p "require('../package.json').version")"; fi
-          APP_VERSION_CODE="$(APP_VERSION="$APP_VERSION" node -e 'const m=process.env.APP_VERSION.match(/^(\\d+)\\.(\\d+)\\.(\\d+)/);if(!m)process.exit(1);const a=m.slice(1).map(Number);if(a.some(n=>n>999))process.exit(1);const n=a[0]*1000000+a[1]*1000+a[2];if(!Number.isSafeInteger(n)||n>2100000000)process.exit(1);process.stdout.write(String(n))')"
+          APP_VERSION_CODE="$(APP_VERSION="$APP_VERSION" node -e 'const m=process.env.APP_VERSION.match(/^([0-9]+)[.]([0-9]+)[.]([0-9]+)/);if(!m)process.exit(1);const a=m.slice(1).map(Number);if(a.some(n=>n>999))process.exit(1);const n=a[0]*1000000+a[1]*1000+a[2];if(!Number.isSafeInteger(n)||n>2100000000)process.exit(1);process.stdout.write(String(n))')"
           echo "APP_VERSION=$APP_VERSION" >> "$GITHUB_ENV"
           echo "APP_VERSION_CODE=$APP_VERSION_CODE" >> "$GITHUB_ENV"
           BUILD_DATE="$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
@@ -83,7 +83,7 @@ jobs:
           path = "android/app/build.gradle"
           with open(path, encoding="utf-8") as f:
               content = f.read()
-          content, code_count = re.subn(r"(?m)^\\s*versionCode\\s+\\d+\\s*$", "        versionCode " + os.environ["APP_VERSION_CODE"], content, count=1)
+          content, code_count = re.subn(r"(?m)^[ \t]*versionCode[ \t]+[0-9]+[ \t]*$", "        versionCode " + os.environ["APP_VERSION_CODE"], content, count=1)
           content, name_count = re.subn(r"(?m)^\\s*versionName\\s+[\"'][^\"']+[\"']\\s*$", '        versionName "' + os.environ["APP_VERSION"] + '"', content, count=1)
           if code_count != 1 or name_count != 1:
               raise SystemExit("Could not set versionCode/versionName in android/app/build.gradle")
