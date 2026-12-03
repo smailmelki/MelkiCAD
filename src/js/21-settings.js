@@ -62,6 +62,7 @@ function settingsSheet(){
     +'<b>بيانات المكتب (للطباعة)</b><div class="chips"><button class="chip" id="poffice">تعديل بيانات المكتب</button></div>'
     +'<b>التخزين</b><div class="hint" id="stinfo">…</div>'
     +'<b>مساعدة</b><div class="chips"><button class="chip" id="pkeys">اختصارات لوحة المفاتيح</button></div>'
+    +'<button class="chip" id="infoBtn" aria-label="معلومات التطبيق والتحديث" title="معلومات التطبيق والتحديث">ⓘ معلومات التطبيق والتحديث</button>'
     +'<button id="ok">تم</button>';
   const pick=(id,fn)=>sh.querySelectorAll(`#${id} .chip`).forEach(b=>{
     b.onclick=()=>{fn(b.dataset.v);sh.querySelectorAll(`#${id} .chip`).forEach(x=>x.classList.toggle('on',x===b));save();upd();draw()}
@@ -72,6 +73,7 @@ function settingsSheet(){
   $('#showAreas').onclick=()=>{ST.showAreas=ST.showAreas?0:1;save();syncView();draw()};
   syncView();
   $('#poffice').onclick=()=>officeSheet(settingsSheet);$('#pimport').onclick=importChoice;$('#pexport').onclick=exportChoice;$('#pkeys').onclick=keysSheet;
+  $('#infoBtn').onclick=()=>infoSheet();
   Store.describe().then(t=>{const el=$('#stinfo');if(el)el.textContent=t});
   sh.querySelectorAll('#ct .chip').forEach(b=>{b.onclick=()=>{const k=b.dataset.k2;ST[k]=ST[k]?0:1;b.classList.toggle('on',!!ST[k]);save();draw()}});
   $('#ok').onclick=()=>{sh.classList.remove('on');upd()};
@@ -293,5 +295,3 @@ function infoSheet(){
   sh.classList.add('on');$('#ctx').style.display='none';
 }
 
-const infoBtnEl=$('#infoBtn');
-if(infoBtnEl)infoBtnEl.onclick=()=>{$$('.gm').forEach(x=>x.classList.remove('on'));$('#smenu').classList.remove('on');infoSheet()};
