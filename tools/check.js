@@ -35,6 +35,13 @@ if (!core.length) errs.push('تعذّر قراءة CORE من sw.js');
 for (const c of core) if (c !== './' && !fs.existsSync(path.join(src, c))) errs.push(`sw.js CORE يحتوي ملفًا غير موجود: ${c}`);
 for (const f of jsFiles) if (!core.includes('js/' + f)) errs.push(`js/${f} غير موجود في CORE بـ sw.js`);
 
+// 3b) بيانات الإصدار المعروضة في لوحة معلومات التطبيق
+try {
+  const appVersion = JSON.parse(fs.readFileSync(path.join(src, 'app-version.json'), 'utf8'));
+  if (!/^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/.test(String(appVersion.version || ''))) errs.push('app-version.json: رقم الإصدار غير صالح');
+  if (!core.includes('app-version.json')) errs.push('app-version.json غير موجود في CORE بـ sw.js');
+} catch (e) { errs.push('app-version.json: ' + e.message); }
+
 // 4) بقايا
 for (const f of walk(src)) if (/\.(orig|rej)$/.test(f)) errs.push(`ملف مؤقت يجب حذفه: ${path.relative(src, f)}`);
 if (/20-backup/.test(html + sw)) errs.push('بقايا مرجع إلى 20-backup');

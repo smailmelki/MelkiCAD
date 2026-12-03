@@ -62,6 +62,7 @@ function settingsSheet(){
     +'<b>بيانات المكتب (للطباعة)</b><div class="chips"><button class="chip" id="poffice">تعديل بيانات المكتب</button></div>'
     +'<b>التخزين</b><div class="hint" id="stinfo">…</div>'
     +'<b>مساعدة</b><div class="chips"><button class="chip" id="pkeys">اختصارات لوحة المفاتيح</button></div>'
+    +'<button class="chip" id="infoBtn" aria-label="معلومات التطبيق والتحديث" title="معلومات التطبيق والتحديث">ⓘ معلومات التطبيق والتحديث</button>'
     +'<button id="ok">تم</button>';
   const pick=(id,fn)=>sh.querySelectorAll(`#${id} .chip`).forEach(b=>{
     b.onclick=()=>{fn(b.dataset.v);sh.querySelectorAll(`#${id} .chip`).forEach(x=>x.classList.toggle('on',x===b));save();upd();draw()}
@@ -72,6 +73,7 @@ function settingsSheet(){
   $('#showAreas').onclick=()=>{ST.showAreas=ST.showAreas?0:1;save();syncView();draw()};
   syncView();
   $('#poffice').onclick=()=>officeSheet(settingsSheet);$('#pimport').onclick=importChoice;$('#pexport').onclick=exportChoice;$('#pkeys').onclick=keysSheet;
+  $('#infoBtn').onclick=()=>infoSheet();
   Store.describe().then(t=>{const el=$('#stinfo');if(el)el.textContent=t});
   sh.querySelectorAll('#ct .chip').forEach(b=>{b.onclick=()=>{const k=b.dataset.k2;ST[k]=ST[k]?0:1;b.classList.toggle('on',!!ST[k]);save();draw()}});
   $('#ok').onclick=()=>{sh.classList.remove('on');upd()};
@@ -92,7 +94,59 @@ function settingsSheet(){
 $('#stg').onclick=()=>{$$('.gm').forEach(x=>x.classList.remove('on'));$('#smenu').classList.remove('on');settingsSheet()};
 
 // ---- معلومات التطبيق والتحديث الاحترافي ----
-const appState={reg:null,updateReady:false,version:'',reloading:false};
+const appState={reg:null,updateReady:false,version:'',reloading:false,appMeta:{version:'1.0.0',buildDate:'',commit:''},androidRelease:null,releaseStatus:'idle',downloadProgress:{loaded:0,total:0}};
+
+async function loadAppMetadata(){
+  try{
+    const response=await fetch('app-version.json',{cache:'no-store'});
+    if(!response.ok)throw new Error('HTTP '+response.status);
+    const data=await response.json();
+    if(data&&/^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/.test(String(data.version||'')))appState.appMeta={version:String(data.version),buildDate:String(data.buildDate||''),commit:String(data.commit||'')};
+  }catch(error){console.warn('MelkiCAD version metadata unavailable:',error)}
+  const versionEl=$('#infoVer'),dateEl=$('#infoBuildDate'),commitEl=$('#infoCommit');
+  if(versionEl)versionEl.textContent=appState.appMeta.version;
+  if(dateEl)dateEl.textContent=appState.appMeta.buildDate||'غير متاح';
+  if(commitEl)commitEl.textContent=appState.appMeta.commit?appState.appMeta.commit.slice(0,8):'غير متاح';
+  return appState.appMeta;
+}
+function formatReleaseSize(bytes){
+  if(!Number.isFinite(bytes)||bytes<=0)return 'غير معروف';
+  const units=['B','KB','MB','GB'];let n=bytes,i=0;
+  while(n>=1024&&i<units.length-1){n/=1024;i++}
+  return (i===0?Math.round(n):n.toFixed(1))+' '+units[i];
+}
+async function checkAndroidRelease(force){
+  if(!force&&appState.releaseStatus==='checked')return appState.androidRelease?{status:'available',release:appState.androidRelease}:{status:appState.releaseStatus};
+  if(typeof navigator!=='undefined'&&navigator.onLine===false){appState.releaseStatus='offline';return{status:'offline'};}
+  appState.releaseStatus='checking';
+  try{
+    const response=await fetch('https://api.github.com/repos/smailmelki/MelkiCAD/releases/latest',{headers:{Accept:'application/vnd.github+json'},cache:'no-store'});
+    if(response.status===404){appState.androidRelease=null;appState.releaseStatus='checked';return{status:'none'};}
+    if(!response.ok)throw new Error('GitHub API HTTP '+response.status);
+    const release=await response.json();
+    const apk=(release.assets||[]).filter(a=>/\.apk$/i.test(a.name||'')).sort((a,b)=>Number(/release/i.test(b.name))-Number(/release/i.test(a.name)))[0];
+    if(!apk){appState.androidRelease=null;appState.releaseStatus='no-apk';return{status:'no-apk',release};}
+    appState.androidRelease={tag:release.tag_name||'',name:release.name||release.tag_name||'MelkiCAD',publishedAt:release.published_at||'',size:apk.size||0,url:apk.browser_download_url||'',releaseUrl:release.html_url||''};
+    appState.releaseStatus='checked';
+    return{status:'available',release:appState.androidRelease};
+  }catch(error){appState.releaseStatus='error';console.warn('MelkiCAD Android release check failed:',error);return{status:'error'};}
+}
+function renderAndroidRelease(){
+  const status=$('#androidReleaseStatus'),host=$('#androidReleaseLink');
+  if(!status||!host)return;
+  host.replaceChildren();
+  if(appState.releaseStatus==='offline'){status.textContent='اتصل بالإنترنت للتحقق من إصدار Android.';return;}
+  if(appState.releaseStatus==='error'){status.textContent='تعذّر الوصول إلى GitHub الآن. يمكنك المحاولة لاحقًا.';return;}
+  if(appState.releaseStatus==='no-apk'){status.textContent='يوجد إصدار منشور على GitHub لكنه لا يحتوي ملف APK.';return;}
+  if(!appState.androidRelease){status.textContent=appState.releaseStatus==='checking'?'جارٍ فحص أحدث إصدار Android…':'لا يوجد حاليًا إصدار Android منشور للتنزيل.';return;}
+  const r=appState.androidRelease,date=r.publishedAt?new Date(r.publishedAt).toLocaleDateString('ar-DZ'):'غير متاح';
+  status.textContent='أحدث إصدار Android: '+r.tag+' — نُشر '+date+' — الحجم '+formatReleaseSize(r.size);
+  const link=document.createElement('a');link.href=r.url;link.target='_blank';link.rel='noopener noreferrer';link.className='chip on';link.textContent='تنزيل APK من GitHub';host.appendChild(link);
+}
+function renderUpdateProgress(){
+  const el=$('#updateProgress');if(!el)return;
+  const p=appState.downloadProgress;el.textContent=p.total?'تنزيل ملفات التحديث: '+p.loaded+' / '+p.total:'';
+}
 
 function markAppUpdateReady(){
   appState.updateReady=true;
@@ -144,15 +198,15 @@ async function checkAppUpdate(){
 }
 
 async function applyAppUpdate(force){
-  if(!force&&appState.reg&&appState.reg.waiting){
-    appState.reloading=true;
-    try{appState.reg.waiting.postMessage({type:'SKIP_WAITING'})}catch(_){}
-    setTimeout(()=>{if(typeof location!=='undefined'&&location.reload)location.reload()},1200);
-    return;
-  }
-  if(force&&typeof caches!=='undefined'){
-    try{const keys=await caches.keys();await Promise.all(keys.map(k=>caches.delete(k)))}catch(_){}
-    if(appState.reg)try{await appState.reg.update()}catch(_){}
+  if(appState.reg){
+    try{
+      if(force)await appState.reg.update();
+      const waiting=appState.reg.waiting;
+      if(waiting){
+        appState.reloading=true;waiting.postMessage({type:'SKIP_WAITING'});
+        setTimeout(()=>{if(typeof location!=='undefined'&&location.reload)location.reload()},1500);return;
+      }
+    }catch(error){console.warn('MelkiCAD update activation failed:',error);if(typeof toast==='function')toast('تعذّر تفعيل التحديث. تحقق من الاتصال ثم أعد المحاولة.');return;}
   }
   if(typeof location!=='undefined'&&location.reload)location.reload();
 }
@@ -174,11 +228,17 @@ function infoSheet(){
       </div>
     </div>
     <div class="info-grid">
-      <div class="info-row"><span>رقم الإصدار</span><span class="info-badge" id="infoVer" dir="ltr">${esc(verText)}</span></div>
+      <div class="info-row"><span>رقم الإصدار</span><span class="info-badge" id="infoVer" dir="ltr">${esc(appState.appMeta.version||'1.0.0')}</span></div>
+      <div class="info-row"><span>تاريخ البناء</span><span class="info-badge" id="infoBuildDate">${esc(appState.appMeta.buildDate||'غير متاح')}</span></div>
+      <div class="info-row"><span>Commit</span><span class="info-badge" id="infoCommit" dir="ltr">${esc(appState.appMeta.commit?appState.appMeta.commit.slice(0,8):'غير متاح')}</span></div>
       <div class="info-row"><span>حالة التحديث</span><span class="info-badge ${updCls}" id="infoUpdBadge">${updText}</span></div>
       <div class="info-row"><span>العمل دون اتصال</span><span class="info-badge ${swActive?'ok':''}">${swActive?'جاهز ومفعّل':'غير مفعّل'}</span></div>
       <div class="info-row"><span>حالة الشبكة</span><span class="info-badge ${online?'ok':'warn'}">${online?'متصل بالإنترنت':'غير متصل'}</span></div>
     </div>
+    <div class="info-status" id="updateProgress" aria-live="polite"></div>
+    <b>تحديث تطبيق Android</b>
+    <div class="info-status" id="androidReleaseStatus">جارٍ فحص أحدث إصدار Android…</div>
+    <div id="androidReleaseLink" class="row"></div>
     <div class="info-status ${appState.updateReady?'warn':''}" id="infoStatus">${appState.updateReady?'يتوفر تحديث جديد للتطبيق. اضغط «تحديث وتثبيت الآن» لتطبيق التعديلات.':'يمكنك التحقق من توفر إصدار جديد في أي وقت.'}</div>
     <div class="row">
       <button class="fl" id="checkUpdateBtn">التحقق من التحديثات</button>
@@ -192,6 +252,9 @@ function infoSheet(){
     <button id="ok">إغلاق</button>
   </div>`;
   const stEl=$('#infoStatus'),badgeEl=$('#infoUpdBadge'),applyBtn=$('#applyUpdateBtn'),chkBtn=$('#checkUpdateBtn'),verEl=$('#infoVer');
+  loadAppMetadata();
+  checkAndroidRelease(true).then(renderAndroidRelease);
+  renderUpdateProgress();
   if(!appState.version&&appState.reg){
     fetchSwVersion(appState.reg).then(v=>{if(v){appState.version=v;if(verEl)verEl.textContent=v}});
   }
@@ -201,6 +264,8 @@ function infoSheet(){
     stEl.className='info-status';
     stEl.textContent='جارٍ الاتصال للتحقق من وجود تحديثات…';
     const res=await checkAppUpdate();
+    await checkAndroidRelease(true);
+    renderAndroidRelease();
     chkBtn.disabled=false;
     chkBtn.textContent='التحقق من التحديثات';
     stEl.textContent=res.message;
@@ -230,5 +295,3 @@ function infoSheet(){
   sh.classList.add('on');$('#ctx').style.display='none';
 }
 
-const infoBtnEl=$('#infoBtn');
-if(infoBtnEl)infoBtnEl.onclick=()=>{$$('.gm').forEach(x=>x.classList.remove('on'));$('#smenu').classList.remove('on');infoSheet()};

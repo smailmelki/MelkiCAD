@@ -111,17 +111,12 @@ async function renderSheetPreview(o,onProgress=()=>{},isActive=()=>true){
       for(let y=Math.floor(L.y0);y<=L.y0+L.bh+1;y++){const p=w2s(0,y)[1];g2.moveTo(0,p);g2.lineTo(Wp/k,p)}
       g2.strokeStyle=c.major;g2.lineWidth=.6;g2.stroke()
     }
-    // نعالج الأشكال على دفعات مع الحفاظ على ترتيب الرسم: العناصر العادية أولًا ثم الأبواب والنوافذ.
-    const total=shapes.length,chunkSize=160;
-    for(let pass=0;pass<2;pass++){
-      for(let start=0;start<total;start+=chunkSize){
-        const end=Math.min(total,start+chunkSize);
-        await new Promise(resolve=>requestAnimationFrame(resolve));
-        if(!isActive())return null;
-        drawShapes(new Set(),c,true,[start,end],pass);
-        onProgress(Math.round(((pass*total+end)/(Math.max(1,total)*2))*100));
-      }
-    }
+    // ارسم الأشكال كاملة بالمسار نفسه المستخدم في إخراج الورقة وملف PDF.
+    // هذا يحافظ على ترتيب الطبقات والعناصر المركّبة دون تقسيم القائمة إلى دفعات مستقلة.
+    await new Promise(resolve=>requestAnimationFrame(resolve));
+    if(!isActive())return null;
+    drawShapes(new Set(),c,true);
+    onProgress(100);
     g2.restore();
     g2.setTransform(1,0,0,1,0,0);
     const ink='#15324b';

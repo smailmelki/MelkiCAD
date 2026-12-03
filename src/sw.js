@@ -2,6 +2,7 @@
 // يُستبدل رقم الإصدار تلقائيًا برقم الإيداع عند النشر وعند بناء APK (لا حاجة لرفعه يدويًا)
 const VER='plan-dev';
 const CORE=[
+  'app-version.json',
   './',
   'index.html',
   'manifest.json',
@@ -42,12 +43,28 @@ const CORE=[
   'js/26-cloud-sync.js'
 ];
 
+async function notifyInstallProgress(data){
+  const clients=await self.clients.matchAll({includeUncontrolled:true,type:'window'});
+  for(const client of clients)client.postMessage(data);
+}
 self.addEventListener('install',event=>{
-  event.waitUntil(
-    caches.open(VER)
-      .then(cache=>cache.addAll(CORE))
-      .then(()=>self.skipWaiting())
-  );
+  event.waitUntil((async()=>{
+    const cache=await caches.open(VER);let loaded=0;
+    try{
+      for(const path of CORE){
+        const url=new URL(path,self.registration.scope).href;
+        const response=await fetch(url,{cache:'reload'});
+        if(!response||!response.ok)throw new Error('تعذّر تنزيل '+path+' ('+(response&&response.status)+')');
+        await cache.put(url,response.clone());loaded++;
+        await notifyInstallProgress({type:'UPDATE_PROGRESS',loaded,total:CORE.length});
+      }
+      await self.skipWaiting();
+    }catch(error){
+      await caches.delete(VER);
+      await notifyInstallProgress({type:'UPDATE_ERROR',message:String(error&&error.message||error)});
+      throw error;
+    }
+  })());
 });
 
 self.addEventListener('activate',event=>{

@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, integration/android-hardening]
+    branches: [main, development]
   pull_request:
 
 permissions:
