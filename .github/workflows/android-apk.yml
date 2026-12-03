@@ -7,11 +7,11 @@ name: Build MelkiCAD Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, integration/android-hardening, preview/auto-save-close]
+    branches: [main, development]
     tags: ["v*"]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -57,6 +57,9 @@ jobs:
         run: |
           mkdir -p www
           cp -a ../src/. www/
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then APP_VERSION="${GITHUB_REF_NAME#v}"; else APP_VERSION="$(node -p "require('../package.json').version")"; fi
+          BUILD_DATE="$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+          APP_VERSION="$APP_VERSION" BUILD_DATE="$BUILD_DATE" GIT_COMMIT="$GITHUB_SHA" node -e 'const fs=require("fs");fs.writeFileSync("www/app-version.json",JSON.stringify({version:process.env.APP_VERSION,buildDate:process.env.BUILD_DATE,commit:process.env.GIT_COMMIT},null,2)+"\n")'
           # ختم إصدار الكاش برقم الإيداع حتى لا يخدم عامل الخدمة ملفات قديمة بعد تحديث التطبيق
           sed -i "s/^const VER='[^']*';/const VER='plan-${GITHUB_SHA::8}';/" www/sw.js
           npx esbuild android-bridge.js --bundle --format=iife --outfile=www/android-bridge.bundle.js
@@ -119,6 +122,12 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Require signing credentials for tagged releases
+        if: github.ref_type == 'tag' && env.HAS_KEYSTORE != 'true'
+        run: |
+          echo "::error::Tagged Android releases require the configured signing keystore secrets."
+          exit 1
+
       - name: Build release APK
         if: env.HAS_KEYSTORE == 'true'
         working-directory: android-wrapper/android
@@ -161,3 +170,15 @@ jobs:
           path: ${{ runner.temp }}/MelkiCAD-release.apk
           if-no-files-found: error
           retention-days: 90
+
+      - name: Publish signed APK to GitHub Releases
+        if: github.ref_type == 'tag' && env.HAS_KEYSTORE == 'true'
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: MelkiCAD ${{ github.ref_name }}
+          generate_release_notes: true
+          draft: false
+          prerelease: false
+          files: ${{ runner.temp }}/MelkiCAD-release.apk
+          fail_on_unmatched_files: true

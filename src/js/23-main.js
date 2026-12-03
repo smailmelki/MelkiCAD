@@ -13,6 +13,18 @@ if(document.fonts&&document.fonts.load)document.fonts.load('400 14px "IBM Plex S
 // التخزين غير متزامن (IndexedDB): نحمّل المشاريع بعد جاهزيته ثم نرسم. save() لا تكتب قبل ذلك.
 Store.init().then(()=>{load();upd();draw()}).catch(e=>{console.error(e);toast('تعذّر تحميل المشاريع')});
 // تسجيل عامل الخدمة: يحفظ التطبيق للعمل بلا إنترنت بعد أول فتح، ويتتبع التحديثات الجديدة
+if('serviceWorker' in navigator){
+  navigator.serviceWorker.addEventListener('message',event=>{
+    const data=event.data||{};
+    if(data.type==='UPDATE_PROGRESS'){
+      appState.downloadProgress={loaded:Number(data.loaded)||0,total:Number(data.total)||0};renderUpdateProgress();
+    }else if(data.type==='UPDATE_ERROR'){
+      appState.downloadProgress={loaded:0,total:0};
+      const el=$('#updateProgress');if(el)el.textContent='فشل تنزيل التحديث: '+String(data.message||'خطأ غير معروف');
+      toast('فشل تنزيل التحديث؛ بقي الإصدار السابق فعالًا');
+    }
+  });
+}
 if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol))window.addEventListener('load',()=>{
   let hadController=!!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener('controllerchange',()=>{
