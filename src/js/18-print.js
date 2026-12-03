@@ -99,8 +99,8 @@ async function renderSheetPreview(o,onProgress=()=>{},isActive=()=>true){
     stage.appendChild(oc);if(img)img.hidden=true;
   }
   const g2=oc.getContext('2d'),k=1.6,ppm=L.dpi*1000/(25.4*L.N),ap=L.m+L.fr,axp=mm(ap),ayp=mm(ap),awp=mm(L.aw),ahp=mm(L.ah);
-  const ox=axp+(awp-L.bw*ppm)/2-L.x0*ppm,oy=ayp+(ahp-L.bh*ppm)/2-L.y0*ppm,sv={ctx,V,W,H,dpr,mkPath};
-  ctx=g2;V={x:ox/k,y:oy/k,s:ppm/k};W=Wp/k;H=Hp/k;dpr=1;sheetSwap++;
+  const ox=axp+(awp-L.bw*ppm)/2-L.x0*ppm,oy=ayp+(ahp-L.bh*ppm)/2-L.y0*ppm,sv={ctx,V,W,H,dpr,mkPath,printMmScale};
+  ctx=g2;V={x:ox/k,y:oy/k,s:ppm/k};W=Wp/k;H=Hp/k;dpr=1;printMmScale=L.mm(1)/k;sheetSwap++;
   try{
     g2.fillStyle='#ffffff';g2.fillRect(0,0,Wp,Hp);
     g2.save();g2.beginPath();g2.rect(axp,ayp,awp,ahp);g2.clip();g2.setTransform(k,0,0,k,0,0);g2.direction='ltr';
@@ -135,7 +135,7 @@ async function renderSheetPreview(o,onProgress=()=>{},isActive=()=>true){
     onProgress(100);
     return{oc,L,g2};
   }finally{
-    ctx=sv.ctx;V=sv.V;W=sv.W;H=sv.H;dpr=sv.dpr;mkPath=sv.mkPath;
+    ctx=sv.ctx;V=sv.V;W=sv.W;H=sv.H;dpr=sv.dpr;mkPath=sv.mkPath;printMmScale=sv.printMmScale;
     if(!--sheetSwap&&sheetDeferred){sheetDeferred=0;resize()}   // أعد ما فاتته الشاشة أثناء المعاينة
   }
 }
@@ -144,8 +144,8 @@ function renderSheet(o,mk){syncDims();
   const L=sheetLayout(o);if(!L)return null;
   const mm=L.mm,Wp=Math.round(mm(L.pw)),Hp=Math.round(mm(L.ph)),oc=mk?null:document.createElement('canvas');if(oc){oc.width=Wp;oc.height=Hp}
   const g2=mk?mk(Wp,Hp,L):oc.getContext('2d'),k=1.6,ppm=L.dpi*1000/(25.4*L.N),ap=L.m+L.fr,axp=mm(ap),ayp=mm(ap),awp=mm(L.aw),ahp=mm(L.ah);
-  const ox=axp+(awp-L.bw*ppm)/2-L.x0*ppm,oy=ayp+(ahp-L.bh*ppm)/2-L.y0*ppm,sv={ctx,V,W,H,dpr,mkPath};
-  ctx=g2;V={x:ox/k,y:oy/k,s:ppm/k};W=Wp/k;H=Hp/k;dpr=1;if(mk)mkPath=()=>new PdfPath();
+  const ox=axp+(awp-L.bw*ppm)/2-L.x0*ppm,oy=ayp+(ahp-L.bh*ppm)/2-L.y0*ppm,sv={ctx,V,W,H,dpr,mkPath,printMmScale};
+  ctx=g2;V={x:ox/k,y:oy/k,s:ppm/k};W=Wp/k;H=Hp/k;dpr=1;printMmScale=L.mm(1)/k;if(mk)mkPath=()=>new PdfPath();
   try{
     g2.fillStyle='#ffffff';g2.fillRect(0,0,Wp,Hp);
     g2.save();g2.beginPath();g2.rect(axp,ayp,awp,ahp);g2.clip();g2.setTransform(k,0,0,k,0,0);g2.direction='ltr';
@@ -179,7 +179,7 @@ function renderSheet(o,mk){syncDims();
       g2.fillText(`${bl} m`,bx0,by0-mm(2));
     }
     return{oc,L,g2};
-  }finally{ctx=sv.ctx;V=sv.V;W=sv.W;H=sv.H;dpr=sv.dpr;mkPath=sv.mkPath}
+  }finally{ctx=sv.ctx;V=sv.V;W=sv.W;H=sv.H;dpr=sv.dpr;mkPath=sv.mkPath;printMmScale=sv.printMmScale}
 }
 // PDF بسيط: صفحة واحدة بصورة JPEG مضمّنة بحجم الورقة الحقيقي
 function makePDF(jpg,wpx,hpx,wmm,hmm){
@@ -316,9 +316,7 @@ async function doExport(){
     },()=>previewToken===printPreviewGeneration);
     if(previewToken!==printPreviewGeneration)return;
     if(!preview?.oc)throw new Error('تعذّر إنشاء معاينة PDF');
-    let previewDataUrl='';
-    try{previewDataUrl=preview.oc.toDataURL('image/jpeg',.88)}catch(_){}
-    showPrintPreviewData(previewDataUrl);
+    $('#printPreviewInfo').textContent='تجهيز الملف للطباعة…';
     await new Promise(resolve=>requestAnimationFrame(()=>resolve()));
 
     let pdf=null,note='';
@@ -339,7 +337,7 @@ async function doExport(){
     const tail=new TextDecoder().decode(await fileBlob.slice(Math.max(0,fileBlob.size-1024)).arrayBuffer());
     if(new TextDecoder().decode(head.slice(0,5))!=='%PDF-'||!tail.includes('%%EOF'))throw new Error('ملف PDF الناتج غير مكتمل أو تالف؛ أوقفنا الطباعة');
     enablePrintPreviewPrint(fileBlob,nm+'.pdf',L,previewToken,o,note);
-  }catch(e){console.error('Print preview/export failed:',e);toast(e?.message||'تعذّر تجهيز معاينة الطباعة')}
+  }catch(e){console.error('Print preview/export failed:',e);const msg=e?.message||'تعذّر تجهيز معاينة الطباعة';if($('#printPreview')&&!$('#printPreview').hidden)$('#printPreviewInfo').textContent='⚠ '+msg;toast(msg)}
   finally{printBusy=false;if(trigger)trigger.disabled=false}
 }
 

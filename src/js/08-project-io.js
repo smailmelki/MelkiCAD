@@ -295,6 +295,8 @@ function validateProjectData(d){
     vis:l.vis===0?0:1,
     lock:l.lock?1:0,
     ...(l.print===0?{print:0}:{}),
+    ...(finite(l.lw)&&l.lw>0&&l.lw<=5?{lw:l.lw}:{}),
+    ...(finite(l.trans)&&l.trans>0&&l.trans<=90?{trans:Math.round(l.trans)}:{}),
     col:typeof l.col==='string'?l.col:undefined,
     linetype:lineType(l.linetype)
   }));

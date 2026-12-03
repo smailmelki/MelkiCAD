@@ -10,7 +10,9 @@
 
 // ---- الرسم ----
 // مصنع مسارات الرسم: Path2D عادةً، ويبدّله تصدير PDF المتجهي (18-print.js) إلى PdfPath أثناء الرسم فقط
-let mkPath=()=>new Path2D();
+let mkPath=()=>new Path2D(),printMmScale=0;
+const layerLw=(s,l)=>s.lw||(l&&l.lw>0?(printMmScale>0?l.lw*printMmScale:Math.max(1,l.lw*5)):2);
+const layerAlpha=l=>clamp(1-(Number(l&&l.trans)||0)/100,.1,1);
 const DRAW_LINE_TYPES=new Set(['line','wall','rect','circle','arc','ellipse','polygon','polyline','tri','free']);
 // بلا نموذج أولي: وإلا صار LINE_PATTERNS['constructor'] قيمة صادقة ورمى الرسم TypeError في كل إطار
 const LINE_PATTERNS=Object.assign(
@@ -69,16 +71,16 @@ function tag(t,x,y,c,big){
   ctx.fillStyle=big?c.ln:c.dim;ctx.fillText(t,x,y);
 }
 // تعبئة الغرف: s.fk = solid/tile/wood/hatch/dots و s.fc = لون التعبئة (افتراضيًا لون الخط)
-function fillShape(s,Q,col){
+function fillShape(s,Q,col,la=1){
   const fc=s.fc||col,k=s.fk;
-  ctx.globalAlpha=k==='solid'?.4:.08;ctx.fillStyle=k==='solid'?fc:col;ctx.fill(Q);ctx.globalAlpha=1;
+  ctx.globalAlpha=la*(k==='solid'?.4:.08);ctx.fillStyle=k==='solid'?fc:col;ctx.fill(Q);ctx.globalAlpha=la;
   if(!k||k==='solid')return;
   const b=bx(s),sp={tile:.4,wood:.14,hatch:.2,dots:.3}[k];
   if(!sp||sp*V.s<4)return;
   const x0=b.x,x1=b.X,y0=b.y,y1=b.Y;
   if((x1-x0+y1-y0)/sp>700||(k==='dots'&&(x1-x0)*(y1-y0)/(sp*sp)>2500))return;
   const X=x=>V.x+x*V.s,Y=y=>V.y+y*V.s;
-  ctx.save();ctx.clip(Q);ctx.strokeStyle=fc;ctx.globalAlpha=.55;ctx.lineWidth=1;ctx.setLineDash([]);ctx.beginPath();
+  ctx.save();ctx.clip(Q);ctx.strokeStyle=fc;ctx.globalAlpha=la*.55;ctx.lineWidth=1;ctx.setLineDash([]);ctx.beginPath();
   if(k==='tile'){
     for(let x=Math.floor(x0/sp)*sp;x<=x1;x+=sp){ctx.moveTo(X(x),Y(y0));ctx.lineTo(X(x),Y(y1))}
     for(let y=Math.floor(y0/sp)*sp;y<=y1;y+=sp){ctx.moveTo(X(x0),Y(y));ctx.lineTo(X(x1),Y(y))}
@@ -121,19 +123,22 @@ function drawShape(s,on,prev,c){
   if(s.t==='text'||s.t==='north')return drawNote(s,on,c);
   if(s.t==='door'||s.t==='door2'||s.t==='win')return drawOpen(s,on,c);
   const Q=mkPath(),
-    col=s.col||layerOf(s).col||c.ln,
-    lw=s.t==='wall'?Math.max(2,s.th*V.s):s.lw||2,
+    lay=layerOf(s),
+    la=layerAlpha(lay),
+    col=s.col||lay.col||c.ln,
+    lw=s.t==='wall'?Math.max(2,s.th*V.s):layerLw(s,lay),
     closed=['rect','tri','polygon','circle','ellipse'].includes(s.t);
   if(s.t==='circle'){const r=w2s(s.x,s.y);Q.arc(r[0],r[1],s.r*V.s,0,7)}
   else if(s.t==='ellipse'){pts(s).forEach((q,i)=>{const r=w2s(...q);i?Q.lineTo(r[0],r[1]):Q.moveTo(r[0],r[1])});Q.closePath()}
   else{pts(s).forEach((q,i)=>{const r=w2s(...q);i?Q.lineTo(r[0],r[1]):Q.moveTo(r[0],r[1])});if(closed)Q.closePath()}
   ctx.lineJoin='round';ctx.lineCap=s.t==='wall'?'square':'round';
-  if(on){ctx.lineWidth=lw+8;ctx.strokeStyle=c.ac;ctx.globalAlpha=.3;ctx.stroke(Q);ctx.globalAlpha=1}
-  if(closed)fillShape(s,Q,col);
+  if(on){ctx.lineWidth=lw+8;ctx.strokeStyle=c.ac;ctx.globalAlpha=.3*la;ctx.stroke(Q);ctx.globalAlpha=la}
+  else ctx.globalAlpha=la;
+  if(closed)fillShape(s,Q,col,la);
   ctx.lineWidth=lw;ctx.strokeStyle=prev?c.ac:col;
   if(!prev&&isDrawLineShape(s)&&s.doubleLine)strokeDoubleShape(s,col,lw);
   else{ctx.setLineDash(prev?[8,6]:linePattern(s));ctx.stroke(Q)}
-  ctx.setLineDash([]);
+  ctx.setLineDash([]);ctx.globalAlpha=1;
   const b=bx(s),a0=w2s(b.x,b.y),a1=w2s(b.X,b.Y),cx=(a0[0]+a1[0])/2,cy=(a0[1]+a1[1])/2;
   if((s.t==='line'||s.t==='wall')&&ST.showDims){
     const a=w2s(...s.a),e=w2s(...s.b);
@@ -255,13 +260,14 @@ function drawShapes(picked,c,preserveDetail=false,range=null,onlyPass=null,forPr
     if(!groups.size)return;
     ctx.lineJoin='round';ctx.lineCap='round';ctx.setLineDash([]);ctx.globalAlpha=1;
     for(const G of groups.values()){
-      ctx.lineWidth=G.lw;ctx.strokeStyle=G.col;ctx.setLineDash(LINE_PATTERNS[G.lt].map(v=>v*V.s));
+      ctx.lineWidth=G.lw;ctx.strokeStyle=G.col;ctx.globalAlpha=G.alpha;ctx.setLineDash(LINE_PATTERNS[G.lt].map(v=>v*V.s));
       for(let i=0;i<G.list.length;i+=CH){
         ctx.beginPath();
         for(let j=i,e=Math.min(G.list.length,i+CH);j<e;j++)trace(G.list[j],G.tiny[j]);
         ctx.stroke();
       }
     }
+    ctx.globalAlpha=1;
     groups.clear();
   };
   const start=range?Math.max(0,range[0]):0,end=range?Math.min(shapes.length,range[1]):shapes.length;
@@ -281,13 +287,15 @@ function drawShapes(picked,c,preserveDetail=false,range=null,onlyPass=null,forPr
       // في الملفات الكبيرة: الدوائر والمستطيلات الصغيرة جدًا (بلا تعبئة ولا اسم ولا قياسات) تدخل الدفعة أيضًا
       const small=heavy&&!on&&!ST.showDims&&!ST.showAreas&&!s.fk&&!s.name&&(o[2]-o[0])*vs<8&&(o[3]-o[1])*vs<8;
       if(!on&&!s.doubleLine&&!ST.showDims&&(OPEN_FAST.has(s.t)||(small&&(s.t==='circle'||(s.t==='rect'&&!s.rot&&!s.p))))){
-        const col=s.col||l.col||c.ln,lw=s.lw||2,lt=isDrawLineShape(s)?effectiveLineType(s):'continuous',key=col+'|'+lw+'|'+lt;
-        let G=groups.get(key);if(!G){G={col,lw,lt,list:[],tiny:[]};groups.set(key,G)}
+        const col=s.col||l.col||c.ln,lw=layerLw(s,l),alpha=layerAlpha(l),lt=isDrawLineShape(s)?effectiveLineType(s):'continuous',key=col+'|'+lw+'|'+lt+'|'+alpha;
+        let G=groups.get(key);if(!G){G={col,lw,lt,alpha,list:[],tiny:[]};groups.set(key,G)}
         G.list.push(s);G.tiny.push(heavy&&(s.t==='polyline'||s.t==='free'||s.t==='arc')&&(o[2]-o[0])*vs<6&&(o[3]-o[1])*vs<6);continue;
       }
       flush();
       if(heavy&&s.t==='text'&&!on&&s.h*vs<4)continue;
-      drawShape(s,on,false,c);
+      const la=layerAlpha(l);
+      if(la<1){ctx.save();ctx.globalAlpha*=la;drawShape(s,on,false,c);ctx.restore()}
+      else drawShape(s,on,false,c);
     }
     flush();
   }

@@ -1287,14 +1287,24 @@ t('تحديد عناصر الطبقة: يختار العناصر التابعة 
 
 t('إعدادات الطبقة وإمكانية الطباعة: الطبقة المعطّلة للطباعة تُستثنى من تخطيط الطباعة وتحفظ مع المشروع', () => {
   resetB2();
-  R(`LY=[{id:'l1',name:'طبقة 1',vis:1,lock:0,print:1},{id:'l2',name:'ملاحظات',vis:1,lock:0,print:0}];cl='l1'`);
+  R(`LY=[{id:'l1',name:'طبقة 1',vis:1,lock:0,print:1,lw:0.5,trans:30},{id:'l2',name:'ملاحظات',vis:1,lock:0,print:0,lw:0.18,trans:75}];cl='l1'`);
   R(`shapes=[{t:'rect',x:0,y:0,w:4,h:3,ly:'l1'},{t:'rect',x:100,y:100,w:5,h:5,ly:'l2'}]`);
   ok(R(`printable(shapes[0])===true`), 'الطبقة العادية قابلة للطباعة');
   ok(R(`printable(shapes[1])===false`), 'الطبقة ذات print=0 غير قابلة للطباعة');
+  near(R(`layerAlpha(LY[0])`), 0.7, 'الشفافية 30% تعطي معامل شفافية 0.7');
+  near(R(`layerAlpha(LY[1])`), 0.25, 'الشفافية 75% تعطي معامل شفافية 0.25');
   const lay = jr(`sheetLayout({paper:'A4',orient:'auto',N:0,titleBlock:1})`);
   near(lay.bw, 4, 'حدود الطباعة تشمل الطبقة القابلة للطباعة فقط');
   const v = jr(`validateProjectData({shapes,LY,cl})`);
   eq(v.LY[1].print, 0, 'validateProjectData يحفظ حالة عدم الطباعة');
+  near(v.LY[0].lw, 0.5, 'validateProjectData يحفظ سُمك الخط للطبقة');
+  eq(v.LY[1].trans, 75, 'validateProjectData يحفظ الشفافية للطبقة');
+  R(`layerSettingsSheet(LY[0])`);
+  ok(R(`$('#sheet').innerHTML.includes('lsColBox')`), 'خيار اللون يعرض مربعًا ملونًا');
+  ok(R(`$('#sheet').innerHTML.includes('lsTypeList')`), 'نوع الخط يعرض قائمة معاينة');
+  ok(R(`$('#sheet').innerHTML.includes('lsLw')`), 'يعرض سُمك الخط');
+  ok(R(`$('#sheet').innerHTML.includes('lsTrans')`), 'يعرض شريط الشفافية');
+  ok(R(`$('#sheet').innerHTML.includes('type="checkbox" id="lsPrint"')`), 'إمكانية الطباعة كمربع اختيار');
 });
 
 (async () => {

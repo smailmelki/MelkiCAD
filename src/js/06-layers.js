@@ -38,26 +38,79 @@ const LY_ICO={
   gear:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>'
 };
 
+const LY_TYPES=[
+  ['','متصل (افتراضي)',''],
+  ['continuous','متصل',''],
+  ['dashed','متقطع','8 4'],
+  ['dotted','منقط','2 4'],
+  ['dashdot','شرطة ونقطة','8 3 2 3'],
+  ['center','محوري','12 3 2 3'],
+  ['hidden','مخفي','4 3']
+];
+const LY_WEIGHTS=[
+  ['','افتراضي'],
+  ['0.13','0.13 مم'],
+  ['0.18','0.18 مم (أثاث)'],
+  ['0.25','0.25 مم'],
+  ['0.35','0.35 مم'],
+  ['0.50','0.50 مم (جدران)'],
+  ['0.70','0.70 مم'],
+  ['1.00','1.00 مم']
+];
+const ltSvg=dash=>`<svg viewBox="0 0 54 12" aria-hidden="true"><line x1="2" y1="6" x2="52" y2="6"${dash?` stroke-dasharray="${dash}"`:''}/></svg>`;
+
 function layerSettingsSheet(l,back){
   const sh=$('#sheet');
   sh.classList.remove('is-file-menu');
-  const pr=l.print!==0;
-  sh.innerHTML=`<b>إعدادات الطبقة: ${esc(l.name)}</b>`
-    +`<label>لون الطبقة<input type="color" id="lsCol" class="layer-color" value="${esc(l.col||'#15324b')}"></label>`
-    +`<label>نوع الخط الافتراضي<select id="lsType" class="layer-linetype"><option value="">متصل (افتراضي)</option><option value="continuous">متصل</option><option value="dashed">متقطع</option><option value="dotted">منقط</option><option value="dashdot">شرطة ونقطة</option><option value="center">محوري</option><option value="hidden">مخفي</option></select></label>`
-    +`<div class="row"><button class="fl chip${pr?' on':''}" id="lsPrint">${pr?'الطباعة مفعّلة (تُطبع)':'لا تُطبع عند الطباعة'}</button><button class="fl" id="lsSel">تحديد عناصر الطبقة</button></div>`
-    +`<button id="ok">رجوع</button>`;
-  const lt=$('#lsType');lt.value=l.linetype||'';
-  $('#lsCol').onchange=e=>{snap();l.col=e.target.value;save();draw()};
-  lt.onchange=()=>{snap();l.linetype=lt.value||undefined;save();draw()};
-  $('#lsPrint').onclick=e=>{
-    snap();
-    l.print=l.print===0?1:0;
-    const on=l.print!==0;
-    e.currentTarget.classList.toggle('on',on);
-    e.currentTarget.textContent=on?'الطباعة مفعّلة (تُطبع)':'لا تُطبع عند الطباعة';
-    save();
-  };
+  const col=l.col||'#15324b',curLt=LY_TYPES.find(x=>x[0]===(l.linetype||''))||LY_TYPES[0];
+  const curLw=l.lw>0?Number(l.lw).toFixed(2):'';
+  const trans=clamp(Math.round(Number(l.trans)||0),0,90);
+  sh.innerHTML=`<div class="ls-card">
+    <div class="ls-head"><b>إعدادات الطبقة</b><span class="info-badge">${esc(l.name)}</span></div>
+    <div class="ls-row">
+      <span>لون الطبقة</span>
+      <div class="ls-color-wrap">
+        <span class="ls-color-hex" id="lsColHex">${esc(col)}</span>
+        <label class="ls-color-box" id="lsColBox" style="background:${esc(col)}" title="اختر لون الطبقة"><input type="color" id="lsCol" value="${esc(col)}"></label>
+      </div>
+    </div>
+    <div class="ls-row">
+      <span>نوع الخط الافتراضي</span>
+      <div class="ls-lt-wrap">
+        <button type="button" class="ls-lt-btn" id="lsTypeBtn"><span id="lsTypeLbl">${esc(curLt[1])}</span><span id="lsTypeIco">${ltSvg(curLt[2])}</span></button>
+      </div>
+    </div>
+    <div class="ls-lt-list" id="lsTypeList">${LY_TYPES.map(([v,n,d])=>`<button type="button" class="ls-lt-opt${v===(l.linetype||'')?' on':''}" data-lt="${v}"><span>${n}</span>${ltSvg(d)}</button>`).join('')}</div>
+    <div class="ls-row">
+      <span>سُمك الخط (Lineweight)</span>
+      <select id="lsLw" class="ls-select">${LY_WEIGHTS.map(([v,n])=>`<option value="${v}"${v===curLw?' selected':''}>${n}</option>`).join('')}</select>
+    </div>
+    <div class="ls-row">
+      <span>الشفافية (Transparency)</span>
+      <div class="ls-range-wrap">
+        <input type="range" id="lsTrans" min="0" max="90" step="5" value="${trans}">
+        <b class="ls-val" id="lsTransVal">${trans}%</b>
+      </div>
+    </div>
+    <label class="ls-check"><span>إمكانية الطباعة (تُطبع عند الطباعة والتصدير)</span><input type="checkbox" id="lsPrint" ${l.print!==0?'checked':''}></label>
+    <div class="row"><button class="fl" id="lsSel">تحديد عناصر الطبقة</button></div>
+    <button id="ok">رجوع</button>
+  </div>`;
+  $('#lsCol').oninput=e=>{const v=e.target.value;$('#lsColBox').style.background=v;$('#lsColHex').textContent=v};
+  $('#lsCol').onchange=e=>{snap();l.col=e.target.value;$('#lsColBox').style.background=l.col;$('#lsColHex').textContent=l.col;save();draw()};
+  const ltList=$('#lsTypeList');
+  $('#lsTypeBtn').onclick=()=>ltList.classList.toggle('on');
+  ltList.querySelectorAll('.ls-lt-opt').forEach(b=>b.onclick=()=>{
+    const v=b.dataset.lt,it=LY_TYPES.find(x=>x[0]===v)||LY_TYPES[0];
+    snap();l.linetype=v||undefined;
+    $('#lsTypeLbl').textContent=it[1];$('#lsTypeIco').innerHTML=ltSvg(it[2]);
+    ltList.querySelectorAll('.ls-lt-opt').forEach(x=>x.classList.toggle('on',x===b));
+    ltList.classList.remove('on');save();draw();
+  });
+  $('#lsLw').onchange=e=>{snap();const v=parseFloat(e.target.value);l.lw=v>0?v:undefined;save();draw()};
+  $('#lsTrans').oninput=e=>{const v=clamp(Math.round(Number(e.target.value)||0),0,90);$('#lsTransVal').textContent=v+'%';l.trans=v||undefined;draw()};
+  $('#lsTrans').onchange=e=>{snap();const v=clamp(Math.round(Number(e.target.value)||0),0,90);l.trans=v||undefined;save();draw()};
+  $('#lsPrint').onchange=e=>{snap();l.print=e.target.checked?1:0;save()};
   $('#lsSel').onclick=()=>{sh.classList.remove('on');selectLayer(l.id)};
   $('#ok').onclick=()=>{if(back)back();else{sh.classList.remove('on');upd()}};
   sh.classList.add('on');$('#ctx').style.display='none';

@@ -94,7 +94,7 @@ function settingsSheet(){
 $('#stg').onclick=()=>{$$('.gm').forEach(x=>x.classList.remove('on'));$('#smenu').classList.remove('on');settingsSheet()};
 
 // ---- معلومات التطبيق والتحديث الاحترافي ----
-const appState={reg:null,updateReady:false,version:'',reloading:false,appMeta:{version:'1.0.0',buildDate:'',commit:''},androidRelease:null,releaseStatus:'idle',downloadProgress:{loaded:0,total:0}};
+const appState={reg:null,updateReady:false,version:'',reloading:false,appMeta:{version:'1.1.0',buildDate:'',commit:''},androidRelease:null,releaseStatus:'idle',downloadProgress:{loaded:0,total:0}};
 
 async function loadAppMetadata(){
   try{
@@ -215,7 +215,7 @@ function infoSheet(){
   const sh=$('#sheet');
   sh.classList.remove('is-file-menu');
   const isNative=!!(typeof window!=='undefined'&&window.Capacitor&&typeof window.Capacitor.isNativePlatform==='function'&&window.Capacitor.isNativePlatform());
-  const verText=appState.appMeta.version||appState.version||'1.0.0';
+  const verText=appState.appMeta.version||appState.version||'1.1.0';
   const updText=appState.updateReady?'يتوفر تحديث جديد':'محدَّث';
   const updCls=appState.updateReady?'warn':'ok';
   sh.innerHTML=`<div class="info-card">
