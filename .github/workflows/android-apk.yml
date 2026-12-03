@@ -84,7 +84,7 @@ jobs:
           with open(path, encoding="utf-8") as f:
               content = f.read()
           content, code_count = re.subn(r"(?m)^[ \t]*versionCode[ \t]+[0-9]+[ \t]*$", "        versionCode " + os.environ["APP_VERSION_CODE"], content, count=1)
-          content, name_count = re.subn(r"(?m)^\\s*versionName\\s+[\"'][^\"']+[\"']\\s*$", '        versionName "' + os.environ["APP_VERSION"] + '"', content, count=1)
+          content, name_count = re.subn(r"""(?m)^[ \t]*versionName[ \t]+["'][^"']+["'][ \t]*$""", '        versionName "' + os.environ["APP_VERSION"] + '"', content, count=1)
           if code_count != 1 or name_count != 1:
               raise SystemExit("Could not set versionCode/versionName in android/app/build.gradle")
           with open(path, "w", encoding="utf-8") as f:
