@@ -35,7 +35,7 @@ if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol))window.addE
     }
     hadController=true;
   });
-  navigator.serviceWorker.register('sw.js').then(reg=>{
+  navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>{
     appState.reg=reg;
     if(reg.waiting&&navigator.serviceWorker.controller)markAppUpdateReady();
     reg.addEventListener('updatefound',()=>{

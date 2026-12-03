@@ -32,7 +32,7 @@ function sheetMeta(){
 }
 
 function sheetLayout(o){
-  const vis=shapes.filter(s=>shown(s));if(!vis.length)return null;
+  const vis=shapes.filter(s=>printable(s));if(!vis.length)return null;
   const BB=bounds(vis),x0=BB.x,y0=BB.y,x1=BB.X,y1=BB.Y,bw=Math.max(x1-x0,.1),bh=Math.max(y1-y0,.1);
   const dim={A4:[297,210],A3:[420,297]}[o.paper],land=o.orient==='land'?true:o.orient==='port'?false:bw>=bh,pw=land?dim[0]:dim[1],ph=land?dim[1]:dim[0];
   // tb: ارتفاع جدول العنوان (صف عناوين hh + 4 صفوف بيانات)
@@ -95,7 +95,7 @@ async function renderSheetPreview(o,onProgress=()=>{},isActive=()=>true){
   const stage=$('#printPreview .pp-stage'),img=$('#printPreviewImage');
   if(stage){
     printPreviewCanvas=oc;oc.id='printPreviewCanvas';
-    Object.assign(oc.style,{display:'block',maxWidth:'100%',maxHeight:'100%',width:'auto',height:'auto',objectFit:'contain',background:'#fff',boxShadow:'0 2px 12px #0005'});
+    Object.assign(oc.style,{display:'block',maxWidth:'100%',maxHeight:'100%',width:'auto',height:'auto',aspectRatio:`${Wp}/${Hp}`,objectFit:'contain',background:'#fff',boxShadow:'0 2px 12px #0005'});
     stage.appendChild(oc);if(img)img.hidden=true;
   }
   const g2=oc.getContext('2d'),k=1.6,ppm=L.dpi*1000/(25.4*L.N),ap=L.m+L.fr,axp=mm(ap),ayp=mm(ap),awp=mm(L.aw),ahp=mm(L.ah);
@@ -115,7 +115,7 @@ async function renderSheetPreview(o,onProgress=()=>{},isActive=()=>true){
     // هذا يحافظ على ترتيب الطبقات والعناصر المركّبة دون تقسيم القائمة إلى دفعات مستقلة.
     await new Promise(resolve=>requestAnimationFrame(resolve));
     if(!isActive())return null;
-    drawShapes(new Set(),c,true);
+    drawShapes(new Set(),c,true,null,null,true);
     onProgress(100);
     g2.restore();
     g2.setTransform(1,0,0,1,0,0);
@@ -158,7 +158,7 @@ function renderSheet(o,mk){syncDims();
       g2.lineWidth=.6;
       g2.stroke()
     }
-    drawShapes(new Set(),c,true); // يستخدم تجميع المسارات واستبعاد ما يقع خارج الورقة مع الحفاظ على كل تفاصيل الطباعة
+    drawShapes(new Set(),c,true,null,null,true); // يستخدم تجميع المسارات واستبعاد ما يقع خارج الورقة مع الحفاظ على كل تفاصيل الطباعة
     g2.restore();
     g2.setTransform(1,0,0,1,0,0);
     const ink='#15324b';
@@ -263,27 +263,26 @@ function showPrintPreviewProgress(name){
   $('#printPreviewCancel').onclick=()=>{closePrintPreview();toast('أُغلقت المعاينة')};
   return printPreviewGeneration;
 }
-function showPrintPreview(previewBlob,name){
-  if(!(previewBlob instanceof Blob)||previewBlob.size<=0)throw new Error('تعذّر إنشاء صورة المعاينة');
-  closePrintPreview();
-  printPreviewUrl=URL.createObjectURL(previewBlob);
+function showPrintPreviewData(dataUrl){
   const el=$('#printPreview'),img=$('#printPreviewImage'),btn=$('#printPreviewPrint');
-  img.hidden=false;img.src=printPreviewUrl;
+  if(dataUrl&&dataUrl.length>20&&img){
+    if(printPreviewCanvas){printPreviewCanvas.remove();printPreviewCanvas=null}
+    img.hidden=false;img.src=dataUrl;
+  }
   $('#printPreviewTitle').textContent='معاينة قبل الطباعة';
   $('#printPreviewInfo').textContent='تجهيز الملف للطباعة…';
   btn.disabled=true;
   btn.onclick=null;
   el.hidden=false;
   $('#printPreviewCancel').onclick=()=>{closePrintPreview();toast('أُغلقت المعاينة')};
-  return printPreviewUrl;
 }
-function enablePrintPreviewPrint(blob,name,L,url,o,note){
+function enablePrintPreviewPrint(blob,name,L,token,o,note){
   const el=$('#printPreview'),btn=$('#printPreviewPrint');
-  if(printPreviewUrl!==url||el.hidden)return;
+  if(printPreviewGeneration!==token||el.hidden)return;
   if(!(blob instanceof Blob)||blob.size<=0)throw new Error('ملف الطباعة فارغ؛ لن نبدأ الطباعة');
   $('#printPreviewInfo').textContent=`${o.paper} · 1:${L.N} · ${name} · ${blob.size.toLocaleString('ar')} بايت`+(note?`\n⚠ ${note}`:'');
   const lock=on=>{btn.disabled=on};
-  const unlock=()=>{if(printPreviewUrl===url&&!el.hidden)lock(false)};
+  const unlock=()=>{if(printPreviewGeneration===token&&!el.hidden)lock(false)};
   lock(false);
   // طباعة حقيقية بنافذة النظام؛ تبقى المعاينة مفتوحة كي يعيد المستخدم المحاولة إن ألغى
   btn.onclick=async()=>{
@@ -317,9 +316,9 @@ async function doExport(){
     },()=>previewToken===printPreviewGeneration);
     if(previewToken!==printPreviewGeneration)return;
     if(!preview?.oc)throw new Error('تعذّر إنشاء معاينة PDF');
-    const previewBlob=await new Promise((resolve,reject)=>preview.oc.toBlob(b=>b&&b.size?resolve(b):reject(new Error('تعذّر إنشاء صورة المعاينة')),'image/jpeg',.82));
-    if(previewToken!==printPreviewGeneration)return;
-    const previewUrl=showPrintPreview(previewBlob,nm+'.pdf');
+    let previewDataUrl='';
+    try{previewDataUrl=preview.oc.toDataURL('image/jpeg',.88)}catch(_){}
+    showPrintPreviewData(previewDataUrl);
     await new Promise(resolve=>requestAnimationFrame(()=>resolve()));
 
     let pdf=null,note='';
@@ -339,7 +338,7 @@ async function doExport(){
     const head=new Uint8Array(await fileBlob.slice(0,8).arrayBuffer());
     const tail=new TextDecoder().decode(await fileBlob.slice(Math.max(0,fileBlob.size-1024)).arrayBuffer());
     if(new TextDecoder().decode(head.slice(0,5))!=='%PDF-'||!tail.includes('%%EOF'))throw new Error('ملف PDF الناتج غير مكتمل أو تالف؛ أوقفنا الطباعة');
-    enablePrintPreviewPrint(fileBlob,nm+'.pdf',L,previewUrl,o,note);
+    enablePrintPreviewPrint(fileBlob,nm+'.pdf',L,previewToken,o,note);
   }catch(e){console.error('Print preview/export failed:',e);toast(e?.message||'تعذّر تجهيز معاينة الطباعة')}
   finally{printBusy=false;if(trigger)trigger.disabled=false}
 }

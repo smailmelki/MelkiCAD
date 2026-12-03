@@ -214,9 +214,8 @@ async function applyAppUpdate(force){
 function infoSheet(){
   const sh=$('#sheet');
   sh.classList.remove('is-file-menu');
-  const online=typeof navigator==='undefined'||navigator.onLine!==false;
-  const swActive=!!(appState.reg||(typeof navigator!=='undefined'&&navigator.serviceWorker&&navigator.serviceWorker.controller));
-  const verText=appState.version||(swActive?'مفعّل (جارٍ القراءة…)':'وضع محلي');
+  const isNative=!!(typeof window!=='undefined'&&window.Capacitor&&typeof window.Capacitor.isNativePlatform==='function'&&window.Capacitor.isNativePlatform());
+  const verText=appState.appMeta.version||appState.version||'1.0.0';
   const updText=appState.updateReady?'يتوفر تحديث جديد':'محدَّث';
   const updCls=appState.updateReady?'warn':'ok';
   sh.innerHTML=`<div class="info-card">
@@ -224,48 +223,38 @@ function infoSheet(){
       <img class="info-logo" src="icon-192.png" alt="شعار مخطط الغرف">
       <div class="info-title">
         <b>مخطط الغرف — MelkiCAD</b>
-        <span>تطبيق رسم هندسي ومعماري عربي (DXF / PDF)</span>
+        <span>رسم هندسي ومعماري</span>
       </div>
     </div>
     <div class="info-grid">
-      <div class="info-row"><span>رقم الإصدار</span><span class="info-badge" id="infoVer" dir="ltr">${esc(appState.appMeta.version||'1.0.0')}</span></div>
-      <div class="info-row"><span>تاريخ البناء</span><span class="info-badge" id="infoBuildDate">${esc(appState.appMeta.buildDate||'غير متاح')}</span></div>
-      <div class="info-row"><span>Commit</span><span class="info-badge" id="infoCommit" dir="ltr">${esc(appState.appMeta.commit?appState.appMeta.commit.slice(0,8):'غير متاح')}</span></div>
+      <div class="info-row"><span>الإصدار الحالي</span><span class="info-badge" id="infoVer" dir="ltr">${esc(verText)}</span></div>
       <div class="info-row"><span>حالة التحديث</span><span class="info-badge ${updCls}" id="infoUpdBadge">${updText}</span></div>
-      <div class="info-row"><span>العمل دون اتصال</span><span class="info-badge ${swActive?'ok':''}">${swActive?'جاهز ومفعّل':'غير مفعّل'}</span></div>
-      <div class="info-row"><span>حالة الشبكة</span><span class="info-badge ${online?'ok':'warn'}">${online?'متصل بالإنترنت':'غير متصل'}</span></div>
     </div>
-    <div class="info-status" id="updateProgress" aria-live="polite"></div>
-    <b>تحديث تطبيق Android</b>
-    <div class="info-status" id="androidReleaseStatus">جارٍ فحص أحدث إصدار Android…</div>
-    <div id="androidReleaseLink" class="row"></div>
-    <div class="info-status ${appState.updateReady?'warn':''}" id="infoStatus">${appState.updateReady?'يتوفر تحديث جديد للتطبيق. اضغط «تحديث وتثبيت الآن» لتطبيق التعديلات.':'يمكنك التحقق من توفر إصدار جديد في أي وقت.'}</div>
+    <div class="info-status" id="updateProgress" aria-live="polite" hidden></div>
+    ${isNative?'<div class="info-status" id="androidReleaseStatus">جارٍ فحص أحدث إصدار…</div><div id="androidReleaseLink" class="row"></div>':''}
+    <div class="info-status ${appState.updateReady?'warn':''}" id="infoStatus">${appState.updateReady?'يتوفر تحديث جديد للتطبيق. اضغط «تحديث الآن» لتثبيته.':'التطبيق محدَّث ويعمل بشكل طبيعي.'}</div>
     <div class="row">
       <button class="fl" id="checkUpdateBtn">التحقق من التحديثات</button>
-      <button class="fl" id="applyUpdateBtn" ${appState.updateReady?'':'hidden'}>تحديث وتثبيت الآن</button>
+      <button class="fl" id="applyUpdateBtn" ${appState.updateReady?'':'hidden'}>تحديث الآن</button>
     </div>
-    <div class="row">
-      <button class="fl" id="forceUpdateBtn">إعادة تحميل وتحديث الملفات</button>
-      <button class="fl" id="infoKeysBtn">اختصارات لوحة المفاتيح</button>
-    </div>
-    <div class="hint">جميع مشاريعك وإعداداتك محفوظة محليًا ولن تتأثر بعملية التحديث.</div>
     <button id="ok">إغلاق</button>
   </div>`;
-  const stEl=$('#infoStatus'),badgeEl=$('#infoUpdBadge'),applyBtn=$('#applyUpdateBtn'),chkBtn=$('#checkUpdateBtn'),verEl=$('#infoVer');
-  loadAppMetadata();
-  checkAndroidRelease(true).then(renderAndroidRelease);
-  renderUpdateProgress();
+  const stEl=$('#infoStatus'),badgeEl=$('#infoUpdBadge'),applyBtn=$('#applyUpdateBtn'),chkBtn=$('#checkUpdateBtn'),verEl=$('#infoVer'),progEl=$('#updateProgress');
+  loadAppMetadata().then(()=>{if(verEl&&appState.appMeta.version)verEl.textContent=appState.appMeta.version});
+  if(isNative)checkAndroidRelease(true).then(renderAndroidRelease);
+  const syncProg=()=>{renderUpdateProgress();if(progEl)progEl.hidden=!appState.downloadProgress.total};
+  syncProg();
   if(!appState.version&&appState.reg){
-    fetchSwVersion(appState.reg).then(v=>{if(v){appState.version=v;if(verEl)verEl.textContent=v}});
+    fetchSwVersion(appState.reg).then(v=>{if(v){appState.version=v;if(verEl&&!appState.appMeta.version)verEl.textContent=v}});
   }
   chkBtn.onclick=async()=>{
     chkBtn.disabled=true;
     chkBtn.textContent='جارٍ التحقق…';
     stEl.className='info-status';
-    stEl.textContent='جارٍ الاتصال للتحقق من وجود تحديثات…';
+    stEl.textContent='جارٍ التحقق من وجود تحديثات…';
     const res=await checkAppUpdate();
-    await checkAndroidRelease(true);
-    renderAndroidRelease();
+    if(isNative){await checkAndroidRelease(true);renderAndroidRelease();}
+    syncProg();
     chkBtn.disabled=false;
     chkBtn.textContent='التحقق من التحديثات';
     stEl.textContent=res.message;
@@ -278,19 +267,11 @@ function infoSheet(){
       stEl.className='info-status ok';
       badgeEl.className='info-badge ok';
       badgeEl.textContent='محدَّث';
-      if(appState.version&&verEl)verEl.textContent=appState.version;
     }else if(res.status==='offline'||res.status==='error'){
       stEl.className='info-status warn';
     }
   };
   applyBtn.onclick=()=>applyAppUpdate(false);
-  $('#forceUpdateBtn').onclick=async()=>{
-    $('#forceUpdateBtn').disabled=true;
-    stEl.className='info-status';
-    stEl.textContent='جارٍ تحديث الملفات وإعادة تشغيل التطبيق…';
-    await applyAppUpdate(true);
-  };
-  $('#infoKeysBtn').onclick=keysSheet;
   $('#ok').onclick=()=>{sh.classList.remove('on');upd()};
   sh.classList.add('on');$('#ctx').style.display='none';
 }

@@ -220,7 +220,7 @@ const OPEN_FAST=new Set(['line','polyline','free','arc']);
 //  2) ضربة stroke منفصلة وPath2D جديد لكل خط → نجمع الخطوط البسيطة المتجاورة في ضربة واحدة لكل نمط
 //     (الجمع داخل مقطع متجاور فقط، فلا يتغير ترتيب الرسم بالنسبة للتعبئات والأشكال المركّبة والتحديد).
 //  3) مئات الشظايا الأصغر من بكسل ونصوص بحجم لا يُقرأ → في الملفات الكبيرة (> 1500 شكل) لا تُرسم.
-function drawShapes(picked,c,preserveDetail=false,range=null,onlyPass=null){
+function drawShapes(picked,c,preserveDetail=false,range=null,onlyPass=null,forPrint=false){
   const lm=new Map();for(const l of LY)lm.set(l.id,l);
   const L0=LY[0]||{vis:1,lock:0},lay=s=>lm.get(s.ly)||L0;
   const vs=Math.max(V.s,1e-9),vx0=-V.x/vs,vy0=-V.y/vs,vx1=(W-V.x)/vs,vy1=(H-V.y)/vs;
@@ -269,7 +269,7 @@ function drawShapes(picked,c,preserveDetail=false,range=null,onlyPass=null){
   for(const pass of passes){
     for(let i=start;i<end;i++){
       const s=shapes[i],l=lay(s);
-      if(l.vis===0)continue;
+      if(l.vis===0||(forPrint&&l.print===0))continue;
       if((s.t==='door'||s.t==='door2'||s.t==='win')!==!!pass)continue;
       const on=picked.has(i);
       if(cullBox(s,o)){

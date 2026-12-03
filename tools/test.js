@@ -1285,6 +1285,18 @@ t('تحديد عناصر الطبقة: يختار العناصر التابعة 
   eq(R(`sel.length`), 0);
 });
 
+t('إعدادات الطبقة وإمكانية الطباعة: الطبقة المعطّلة للطباعة تُستثنى من تخطيط الطباعة وتحفظ مع المشروع', () => {
+  resetB2();
+  R(`LY=[{id:'l1',name:'طبقة 1',vis:1,lock:0,print:1},{id:'l2',name:'ملاحظات',vis:1,lock:0,print:0}];cl='l1'`);
+  R(`shapes=[{t:'rect',x:0,y:0,w:4,h:3,ly:'l1'},{t:'rect',x:100,y:100,w:5,h:5,ly:'l2'}]`);
+  ok(R(`printable(shapes[0])===true`), 'الطبقة العادية قابلة للطباعة');
+  ok(R(`printable(shapes[1])===false`), 'الطبقة ذات print=0 غير قابلة للطباعة');
+  const lay = jr(`sheetLayout({paper:'A4',orient:'auto',N:0,titleBlock:1})`);
+  near(lay.bw, 4, 'حدود الطباعة تشمل الطبقة القابلة للطباعة فقط');
+  const v = jr(`validateProjectData({shapes,LY,cl})`);
+  eq(v.LY[1].print, 0, 'validateProjectData يحفظ حالة عدم الطباعة');
+});
+
 (async () => {
   for (const [name, fn] of queue) {
     try { await fn(); pass++; console.log('✓ ' + name); }

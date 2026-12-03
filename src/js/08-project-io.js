@@ -294,6 +294,7 @@ function validateProjectData(d){
     name:l.name.slice(0,64),
     vis:l.vis===0?0:1,
     lock:l.lock?1:0,
+    ...(l.print===0?{print:0}:{}),
     col:typeof l.col==='string'?l.col:undefined,
     linetype:lineType(l.linetype)
   }));
