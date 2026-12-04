@@ -94,7 +94,7 @@ function settingsSheet(){
 $('#stg').onclick=()=>{$$('.gm').forEach(x=>x.classList.remove('on'));$('#smenu').classList.remove('on');settingsSheet()};
 
 // ---- معلومات التطبيق والتحديث الاحترافي ----
-const appState={reg:null,updateReady:false,version:'',reloading:false,appMeta:{version:'1.1.0',buildDate:'',commit:''},androidRelease:null,releaseStatus:'idle',downloadProgress:{loaded:0,total:0},pendingApkPath:(()=>{try{return localStorage.getItem('melkicad:pending-apk')||''}catch(_){return''}})()};
+const appState={reg:null,updateReady:false,version:'',reloading:false,appMeta:{version:'1.1.1',buildDate:'',commit:''},androidRelease:null,releaseStatus:'idle',downloadProgress:{loaded:0,total:0},pendingApkPath:(()=>{try{return localStorage.getItem('melkicad:pending-apk')||''}catch(_){return''}})()};
 
 async function loadAppMetadata(){
   try{
