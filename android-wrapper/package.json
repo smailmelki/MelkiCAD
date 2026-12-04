@@ -1,6 +1,6 @@
 {
   "name": "melkicad-android",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "private": true,
   "description": "Offline Android wrapper for MelkiCAD using Capacitor",
   "scripts": {
