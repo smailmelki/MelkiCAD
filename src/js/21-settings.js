@@ -154,7 +154,7 @@ function renderAndroidRelease(){
   if(!r){status.textContent=appState.releaseStatus==='checking'?'جارٍ فحص أحدث إصدار Android…':'لا يوجد إصدار Android منشور.';return;}
   const date=r.publishedAt?new Date(r.publishedAt).toLocaleDateString('ar-DZ'):'غير متاح';
   status.textContent=(r.hasUpdate?'يتوفر تحديث جديد: ':'أنت تستخدم أحدث إصدار: ')+r.tag+' — نُشر '+date+' — الحجم '+formatReleaseSize(r.size);
-  if(r.hasUpdate){
+  if(r.hasUpdate&&!appState.pendingApkPath){
     const download=document.createElement('button');download.className='chip on';download.id='downloadAndroidUpdateBtn';download.textContent='تنزيل التحديث وتثبيته';download.onclick=downloadAndInstallAndroidRelease;host.appendChild(download);
   }else{
     const link=document.createElement('a');link.href=r.releaseUrl;link.target='_blank';link.rel='noopener noreferrer';link.className='chip';link.textContent='عرض سجل الإصدار';host.appendChild(link);
@@ -176,6 +176,7 @@ async function downloadAndInstallAndroidRelease(){
     const result=await updater.download({url:r.url,fileName:r.fileName,expectedSize:r.size,expectedSha256:r.sha256});
     appState.pendingApkPath=result.path;
     try{localStorage.setItem('melkicad:pending-apk',result.path)}catch(_){}
+    renderAndroidRelease();
     appState.downloadProgress={loaded:result.bytes,total:result.bytes};renderUpdateProgress();
     if(status)status.textContent='اكتمل تنزيل التحديث والتحقق من سلامته. جارٍ فتح مُثبّت Android…';
     await installDownloadedAndroidUpdate();
@@ -321,7 +322,7 @@ function infoSheet(){
     if(isNative){
       const android=await checkAndroidRelease(true);renderAndroidRelease();
       res=android.status==='available'
-        ?{status:'latest',message:android.release.hasUpdate?'يتوفر إصدار Android أحدث. راجع تفاصيله واضغط تنزيل التحديث عند رغبتك.':'أنت تستخدم أحدث إصدار Android متاح.'}
+        ?{status:android.release.hasUpdate?'available':'latest',message:android.release.hasUpdate?'يتوفر إصدار Android أحدث. راجع تفاصيله واضغط تنزيل التحديث عند رغبتك.':'أنت تستخدم أحدث إصدار Android متاح.'}
         :{status:android.status,message:android.status==='offline'?'اتصل بالإنترنت للتحقق من التحديثات.':'تعذّر التحقق من إصدار Android. يمكنك المحاولة لاحقًا.'};
     }else res=await checkAppUpdate();
     syncProg();
@@ -333,6 +334,10 @@ function infoSheet(){
       badgeEl.className='info-badge warn';
       badgeEl.textContent='يتوفر تحديث جديد';
       applyBtn.hidden=false;
+    }else if(res.status==='available'){
+      stEl.className='info-status warn';
+      badgeEl.className='info-badge warn';
+      badgeEl.textContent='يتوفر تحديث جديد';
     }else if(res.status==='latest'){
       stEl.className='info-status ok';
       badgeEl.className='info-badge ok';
