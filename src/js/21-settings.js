@@ -94,7 +94,7 @@ function settingsSheet(){
 $('#stg').onclick=()=>{$$('.gm').forEach(x=>x.classList.remove('on'));$('#smenu').classList.remove('on');settingsSheet()};
 
 // ---- معلومات التطبيق والتحديث الاحترافي ----
-const appState={reg:null,updateReady:false,version:'',reloading:false,appMeta:{version:'1.1.0',buildDate:'',commit:''},androidRelease:null,releaseStatus:'idle',downloadProgress:{loaded:0,total:0}};
+const appState={reg:null,updateReady:false,version:'',reloading:false,appMeta:{version:'1.1.0',buildDate:'',commit:''},androidRelease:null,releaseStatus:'idle',downloadProgress:{loaded:0,total:0},pendingApkPath:(()=>{try{return localStorage.getItem('melkicad:pending-apk')||''}catch(_){return''}})()};
 
 async function loadAppMetadata(){
   try{
@@ -115,6 +115,16 @@ function formatReleaseSize(bytes){
   while(n>=1024&&i<units.length-1){n/=1024;i++}
   return (i===0?Math.round(n):n.toFixed(1))+' '+units[i];
 }
+function parseAppVersion(value){
+  const match=String(value||'').trim().replace(/^v/i,'').match(/^(\d+)\.(\d+)\.(\d+)(?:[-+][\w.-]+)?$/);
+  return match?match.slice(1,4).map(Number):null;
+}
+function compareAppVersions(a,b){
+  const x=parseAppVersion(a),y=parseAppVersion(b);
+  if(!x||!y)return null;
+  for(let i=0;i<3;i++){if(x[i]!==y[i])return x[i]>y[i]?1:-1}
+  return 0;
+}
 async function checkAndroidRelease(force){
   if(!force&&appState.releaseStatus==='checked')return appState.androidRelease?{status:'available',release:appState.androidRelease}:{status:appState.releaseStatus};
   if(typeof navigator!=='undefined'&&navigator.onLine===false){appState.releaseStatus='offline';return{status:'offline'};}
@@ -126,7 +136,9 @@ async function checkAndroidRelease(force){
     const release=await response.json();
     const apk=(release.assets||[]).filter(a=>/\.apk$/i.test(a.name||'')).sort((a,b)=>Number(/release/i.test(b.name))-Number(/release/i.test(a.name)))[0];
     if(!apk){appState.androidRelease=null;appState.releaseStatus='no-apk';return{status:'no-apk',release};}
-    appState.androidRelease={tag:release.tag_name||'',name:release.name||release.tag_name||'MelkiCAD',publishedAt:release.published_at||'',size:apk.size||0,url:apk.browser_download_url||'',releaseUrl:release.html_url||''};
+    const tag=String(release.tag_name||'');
+    const comparison=compareAppVersions(tag,appState.appMeta.version);
+    appState.androidRelease={tag,name:release.name||tag||'MelkiCAD',publishedAt:release.published_at||'',size:Number(apk.size)||0,url:apk.browser_download_url||'',releaseUrl:release.html_url||'',fileName:apk.name||'MelkiCAD-update.apk',sha256:String(apk.digest||'').replace(/^sha256:/i,''),hasUpdate:comparison!==null&&comparison>0,comparison};
     appState.releaseStatus='checked';
     return{status:'available',release:appState.androidRelease};
   }catch(error){appState.releaseStatus='error';console.warn('MelkiCAD Android release check failed:',error);return{status:'error'};}
@@ -135,17 +147,70 @@ function renderAndroidRelease(){
   const status=$('#androidReleaseStatus'),host=$('#androidReleaseLink');
   if(!status||!host)return;
   host.replaceChildren();
-  if(appState.releaseStatus==='offline'){status.textContent='اتصل بالإنترنت للتحقق من إصدار Android.';return;}
+  const r=appState.androidRelease;
+  if(appState.releaseStatus==='offline'){status.textContent='اتصل بالإنترنت للتحقق من التحديثات.';return;}
   if(appState.releaseStatus==='error'){status.textContent='تعذّر الوصول إلى GitHub الآن. يمكنك المحاولة لاحقًا.';return;}
-  if(appState.releaseStatus==='no-apk'){status.textContent='يوجد إصدار منشور على GitHub لكنه لا يحتوي ملف APK.';return;}
-  if(!appState.androidRelease){status.textContent=appState.releaseStatus==='checking'?'جارٍ فحص أحدث إصدار Android…':'لا يوجد حاليًا إصدار Android منشور للتنزيل.';return;}
-  const r=appState.androidRelease,date=r.publishedAt?new Date(r.publishedAt).toLocaleDateString('ar-DZ'):'غير متاح';
-  status.textContent='أحدث إصدار Android: '+r.tag+' — نُشر '+date+' — الحجم '+formatReleaseSize(r.size);
-  const link=document.createElement('a');link.href=r.url;link.target='_blank';link.rel='noopener noreferrer';link.className='chip on';link.textContent='تنزيل APK من GitHub';host.appendChild(link);
+  if(appState.releaseStatus==='no-apk'){status.textContent='الإصدار المنشور لا يحتوي ملف APK.';return;}
+  if(!r){status.textContent=appState.releaseStatus==='checking'?'جارٍ فحص أحدث إصدار Android…':'لا يوجد إصدار Android منشور.';return;}
+  const date=r.publishedAt?new Date(r.publishedAt).toLocaleDateString('ar-DZ'):'غير متاح';
+  status.textContent=(r.hasUpdate?'يتوفر تحديث جديد: ':'أنت تستخدم أحدث إصدار: ')+r.tag+' — نُشر '+date+' — الحجم '+formatReleaseSize(r.size);
+  if(r.hasUpdate){
+    const download=document.createElement('button');download.className='chip on';download.id='downloadAndroidUpdateBtn';download.textContent='تنزيل التحديث وتثبيته';download.onclick=downloadAndInstallAndroidRelease;host.appendChild(download);
+  }else{
+    const link=document.createElement('a');link.href=r.releaseUrl;link.target='_blank';link.rel='noopener noreferrer';link.className='chip';link.textContent='عرض سجل الإصدار';host.appendChild(link);
+  }
+  if(appState.pendingApkPath){
+    const install=document.createElement('button');install.className='chip on';install.textContent='تثبيت الإصدار الذي تم تنزيله';install.onclick=installDownloadedAndroidUpdate;host.appendChild(install);
+  }
+}
+async function downloadAndInstallAndroidRelease(){
+  const r=appState.androidRelease,updater=window.melkicadUpdater;
+  const status=$('#androidReleaseStatus');
+  if(!r||!r.hasUpdate||!updater){if(status)status.textContent='ميزة التنزيل الأصلي غير متاحة في هذه النسخة. استخدم رابط الإصدار على GitHub.';return;}
+  const button=$('#downloadAndroidUpdateBtn');if(button){button.disabled=true;button.textContent='جارٍ تنزيل التحديث…'}
+  appState.downloadProgress={loaded:0,total:r.size||0};renderUpdateProgress();
+  try{
+    await updater.addListener('downloadProgress',event=>{
+      appState.downloadProgress={loaded:Number(event.loaded)||0,total:Number(event.total)||r.size||0};renderUpdateProgress();
+    });
+    const result=await updater.download({url:r.url,fileName:r.fileName,expectedSize:r.size,expectedSha256:r.sha256});
+    appState.pendingApkPath=result.path;
+    try{localStorage.setItem('melkicad:pending-apk',result.path)}catch(_){}
+    appState.downloadProgress={loaded:result.bytes,total:result.bytes};renderUpdateProgress();
+    if(status)status.textContent='اكتمل تنزيل التحديث والتحقق من سلامته. جارٍ فتح مُثبّت Android…';
+    await installDownloadedAndroidUpdate();
+  }catch(error){
+    console.error('MelkiCAD Android update download failed:',error);
+    if(status)status.textContent=error&&error.message?error.message:'فشل تنزيل التحديث. يمكنك المحاولة مرة أخرى.';
+    if(button){button.disabled=false;button.textContent='إعادة تنزيل التحديث'}
+  }
+}
+async function installDownloadedAndroidUpdate(){
+  const updater=window.melkicadUpdater,status=$('#androidReleaseStatus');
+  if(!updater||!appState.pendingApkPath)return;
+  try{
+    const permission=await updater.canInstall();
+    if(!permission.allowed){
+      if(status)status.textContent='تم تنزيل التحديث. اسمح لـ MelkiCAD بتثبيت التطبيقات من هذا المصدر، ثم ارجع واضغط «تثبيت الإصدار الذي تم تنزيله».';
+      await updater.requestPermission();return;
+    }
+    const result=await updater.install({path:appState.pendingApkPath});
+    if(result.status==='permission_required'){
+      if(status)status.textContent='يلزم السماح بتثبيت التطبيقات من هذا المصدر.';
+      await updater.requestPermission();return;
+    }
+    if(status)status.textContent='تم فتح مُثبّت Android. أكّد التثبيت من نافذة النظام.';
+  }catch(error){
+    console.error('MelkiCAD Android APK install failed:',error);
+    if(status)status.textContent=error&&error.message?error.message:'تعذّر فتح مُثبّت Android.';
+  }
 }
 function renderUpdateProgress(){
   const el=$('#updateProgress');if(!el)return;
-  const p=appState.downloadProgress;el.textContent=p.total?'تنزيل ملفات التحديث: '+p.loaded+' / '+p.total:'';
+  const p=appState.downloadProgress;
+  if(!p.total){el.textContent='';return;}
+  const percent=Math.min(100,Math.round(p.loaded/p.total*100));
+  el.textContent='تنزيل التحديث: '+formatReleaseSize(p.loaded)+' / '+formatReleaseSize(p.total)+' ('+percent+'٪)';
 }
 
 function markAppUpdateReady(){
@@ -241,7 +306,7 @@ function infoSheet(){
   </div>`;
   const stEl=$('#infoStatus'),badgeEl=$('#infoUpdBadge'),applyBtn=$('#applyUpdateBtn'),chkBtn=$('#checkUpdateBtn'),verEl=$('#infoVer'),progEl=$('#updateProgress');
   loadAppMetadata().then(()=>{if(verEl&&appState.appMeta.version)verEl.textContent=appState.appMeta.version});
-  if(isNative)checkAndroidRelease(true).then(renderAndroidRelease);
+  if(isNative)loadAppMetadata().then(()=>checkAndroidRelease(true)).then(renderAndroidRelease);
   const syncProg=()=>{renderUpdateProgress();if(progEl)progEl.hidden=!appState.downloadProgress.total};
   syncProg();
   if(!appState.version&&appState.reg){
@@ -252,8 +317,13 @@ function infoSheet(){
     chkBtn.textContent='جارٍ التحقق…';
     stEl.className='info-status';
     stEl.textContent='جارٍ التحقق من وجود تحديثات…';
-    const res=await checkAppUpdate();
-    if(isNative){await checkAndroidRelease(true);renderAndroidRelease();}
+    let res;
+    if(isNative){
+      const android=await checkAndroidRelease(true);renderAndroidRelease();
+      res=android.status==='available'
+        ?{status:'latest',message:android.release.hasUpdate?'يتوفر إصدار Android أحدث. راجع تفاصيله واضغط تنزيل التحديث عند رغبتك.':'أنت تستخدم أحدث إصدار Android متاح.'}
+        :{status:android.status,message:android.status==='offline'?'اتصل بالإنترنت للتحقق من التحديثات.':'تعذّر التحقق من إصدار Android. يمكنك المحاولة لاحقًا.'};
+    }else res=await checkAppUpdate();
     syncProg();
     chkBtn.disabled=false;
     chkBtn.textContent='التحقق من التحديثات';

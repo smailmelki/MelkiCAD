@@ -101,6 +101,8 @@ jobs:
           # وجود splash.png بجانب splash.xml يسبب خطأ موارد مكررة، وبقاؤها يعني أن شعار Capacitor يظهر بدل شاشتنا
           find "$RES" -type f -path '*/drawable*' \( -name 'splash.png' -o -name 'splash.jpg' -o -name 'splash.webp' -o -name 'splash.xml' \) -print -delete
           cp -a native/res/. "$RES/"
+          mkdir -p "$RES/xml"
+          test -f "$RES/xml/melkicad_update_file_paths.xml" || { echo "::error::ملف مسارات FileProvider غير موجود"; exit 1; }
           test -f "$RES/drawable/splash.xml" || { echo "::error::drawable/splash.xml (شاشة بدء MelkiCAD) غير موجود"; exit 1; }
           test -f "$RES/drawable-nodpi/melkicad_splash_logo.png" || { echo "::error::melkicad_splash_logo.png غير موجود"; exit 1; }
           SPLASH_COUNT="$(find "$RES" -type f -path '*/drawable*' -name 'splash.*' | wc -l)"
@@ -124,6 +126,33 @@ jobs:
         run: |
           mkdir -p android/app/src/main/java/com/smailmelki/melkicad
           cp -a native/android/. android/app/src/main/java/com/smailmelki/melkicad/
+
+      - name: Configure secure APK installer
+        working-directory: android-wrapper
+        run: |
+          python3 - <<'PY'
+          import os, re
+          path = "android/app/src/main/AndroidManifest.xml"
+          with open(path, encoding="utf-8") as f:
+              manifest = f.read()
+          provider = '''
+                  <provider
+                      android:name="androidx.core.content.FileProvider"
+                      android:authorities="${applicationId}.fileprovider"
+                      android:exported="false"
+                      android:grantUriPermissions="true">
+                      <meta-data
+                          android:name="android.support.FILE_PROVIDER_PATHS"
+                          android:resource="@xml/melkicad_update_file_paths" />
+                  </provider>'''
+          if "androidx.core.content.FileProvider" not in manifest:
+              manifest = manifest.replace("</application>", provider + "\n    </application>")
+          if "android.permission.REQUEST_INSTALL_PACKAGES" not in manifest:
+              manifest = manifest.replace("</manifest>", '    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n</manifest>')
+          with open(path, "w", encoding="utf-8") as f:
+              f.write(manifest)
+          print("Android APK installer manifest configured")
+          PY
 
       - name: Sync Capacitor
         working-directory: android-wrapper

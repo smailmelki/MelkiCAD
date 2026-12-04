@@ -51,3 +51,9 @@ The repository root has no dependencies, so it needs no lockfile.
   with its image in `drawable-nodpi/melkicad_splash_logo.png`. The Capacitor template points to `@drawable/splash`, so the workflow
   first deletes the template's `splash.png` files (every density, port and land) and then copies ours; a leftover `splash.png`
   next to `splash.xml` would be a duplicate-resource build error. To change the splash, edit those two files.
+
+## In-app Android updates
+
+The app checks GitHub Releases only when the user taps Check for updates. It compares the installed semantic version with the latest stable release, shows the release date and APK size, and downloads only after the user chooses to update.
+The native AppUpdaterPlugin streams the APK to the app-private updates directory, reports download progress, validates the published size and SHA-256 digest when GitHub provides one, then opens Android's package installer through a private FileProvider.
+Android may require the user to allow installs from MelkiCAD in system settings. The user confirms installation in Android; the app never silently installs or forces an update. Updating the package preserves its app data as long as the application ID and signing certificate remain unchanged.

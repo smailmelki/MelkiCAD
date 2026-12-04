@@ -2,6 +2,7 @@ import { registerPlugin } from '@capacitor/core';
 
 const SaveFile = registerPlugin('SaveFile');
 const PrintPdf = registerPlugin('PrintPdf');
+const AppUpdater = registerPlugin('AppUpdater');
 
 /* Native Android export using the system "Save to" document picker. */
 (() => {
@@ -87,5 +88,18 @@ const PrintPdf = registerPlugin('PrintPdf');
       if (typeof window.toast === 'function') window.toast(error?.message || 'تعذّرت الطباعة');
       return 'err';
     }
+  };
+})();
+
+/* Native Android app updater: streamed APK download, SHA-256 verification and Android package installer. */
+(() => {
+  const cap = window.Capacitor;
+  if (!cap || typeof cap.isNativePlatform !== 'function' || !cap.isNativePlatform()) return;
+  window.melkicadUpdater = {
+    canInstall: () => AppUpdater.canInstall(),
+    requestPermission: () => AppUpdater.requestPermission(),
+    download: options => AppUpdater.download(options),
+    install: options => AppUpdater.install(options),
+    addListener: (eventName, callback) => AppUpdater.addListener(eventName, callback)
   };
 })();
